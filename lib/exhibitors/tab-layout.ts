@@ -1,19 +1,22 @@
-import { usesInAppWebsiteViewer } from './website-viewer';
+import { exhibitorTabConfig } from './event-exhibitor-config';
 
 /**
- * How an event's CRM Exhibitors tab renders (components/events/exhibitors-panel.tsx). Every event uses BETT's
- * paginated card grid over its own EventExhibitor rows:
+ * How an event's CRM Exhibitors tab behaves (components/events/exhibitors-panel.tsx). Every event renders the
+ * same card grid over its own EventExhibitor rows; only these behaviours vary, and they come from the shared
+ * config in lib/exhibitors/event-exhibitor-config.ts:
  *
- *  - grid `bett`: a card opens BETT's own Companies-page profile (BETT's exhibitors were imported as companies);
- *  - grid `event`: a card opens the tab's details drawer — every other event;
- *  - inAppViewer: the exhibitor's page opens inside Prismconnex instead of a new tab (AAPEX for now).
+ *  - grid `bett`: a card opens the exhibitor's Companies-page profile (cardClick 'company-profile');
+ *  - grid `event`: a card opens the tab's details drawer — the default for every event;
+ *  - inAppViewer: the exhibitor's page opens inside Prismconnex instead of a new tab;
+ *  - expected: the show's published exhibitor total, or null.
  */
-export type ExhibitorTabLayout = { grid: 'bett' | 'event'; inAppViewer: boolean };
+export type ExhibitorTabLayout = { grid: 'bett' | 'event'; inAppViewer: boolean; expected: number | null };
 
-/** Events, by name, with BETT's Companies-page profile. */
-const BETT_GRID_EVENTS = new Set(['BETT SHOW']);
-
-export function exhibitorTabLayout(event: { name: string; slug: string }): ExhibitorTabLayout {
-  if (BETT_GRID_EVENTS.has(event.name)) return { grid: 'bett', inAppViewer: false };
-  return { grid: 'event', inAppViewer: usesInAppWebsiteViewer(event.slug) };
+export function exhibitorTabLayout(event: { slug: string }): ExhibitorTabLayout {
+  const config = exhibitorTabConfig(event.slug);
+  return {
+    grid: config.cardClick === 'company-profile' ? 'bett' : 'event',
+    inAppViewer: config.inAppViewer,
+    expected: config.expectedCount,
+  };
 }

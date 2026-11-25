@@ -2,13 +2,16 @@
  * The CRM Exhibitors tab's in-app website viewer: "Visit website" opens the exhibitor's page in a sandboxed
  * frame inside Prismconnex (components/find-shows/official-page-view.tsx) instead of leaving the CRM.
  *
- * AAPEX only for now; every other event keeps its plain external link. The page shown is the same one the
- * link opened before — the exhibitor's official website, else its directory profile, else the event's
- * directory — and only plain http(s) addresses are ever shown or framed.
+ * Which events use it is configured in lib/exhibitors/event-exhibitor-config.ts (AAPEX for now); every other
+ * event keeps its plain external link. The page shown is the same one the link opened before — the
+ * exhibitor's official website, else its directory profile, else the event's directory — and only plain
+ * http(s) addresses are ever shown or framed.
  */
 
+import { inAppViewerEventSlugs } from './event-exhibitor-config';
+
 /** Events whose CRM Exhibitors tab opens "Visit website" in the in-app viewer. */
-export const IN_APP_WEBSITE_VIEWER_EVENTS: ReadonlySet<string> = new Set(['aapex-las-vegas-nv-2026-11-03']);
+export const IN_APP_WEBSITE_VIEWER_EVENTS: ReadonlySet<string> = new Set(inAppViewerEventSlugs());
 
 export function usesInAppWebsiteViewer(eventSlug: string) {
   return IN_APP_WEBSITE_VIEWER_EVENTS.has(eventSlug);
