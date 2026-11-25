@@ -33,6 +33,14 @@ describe('targetEntityOf', () => {
     expect(targetEntityOf(entry({ type: 'people_query' }))).toBe('people');
   });
 
+  it('infers companies from dashboard_ask when no target was recorded', () => {
+    expect(targetEntityOf(entry({ type: 'dashboard_ask', query: 'who exhibits at BETT?' }))).toBe('companies');
+  });
+
+  it('lets a dashboard_ask entry routed elsewhere keep its explicit target', () => {
+    expect(targetEntityOf(entry({ type: 'dashboard_ask', targetEntity: 'events' }))).toBe('events');
+  });
+
   it('falls back to companies for an unrecognised type', () => {
     expect(targetEntityOf(entry({ type: 'something_else' as SavedQuery['type'] }))).toBe(
       'companies'

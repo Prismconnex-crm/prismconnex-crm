@@ -50,6 +50,11 @@ const ENTITY_BY_KIND: Record<SavedQueryKind, AssistantEntity> = {
   lead_query: "companies",
   event_query: "events",
   people_query: "people",
+  // The Dashboard owns no entity of its own. Its entries keep the page they were
+  // routed to in `payload.intent`, which `targetEntityOf` does not read — so a
+  // dashboard_ask entry without an explicit `targetEntity` resolves to
+  // "companies" (the same default as the fallback), even if it went to Events.
+  dashboard_ask: "companies",
 };
 
 /** The explicit field when present, otherwise inferred from the legacy kind. */
