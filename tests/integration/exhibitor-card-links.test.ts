@@ -42,7 +42,7 @@ describe('CRM exhibitor card links', () => {
   });
 
   it('the CRM Exhibitors components carry no missing-website placeholder or another event’s directory', () => {
-    for (const file of ['components/crm/bett-exhibitor-grid.tsx', 'components/events/exhibitors-panel.tsx']) {
+    for (const file of ['components/events/exhibitor-card-grid.tsx', 'components/events/exhibitors-panel.tsx']) {
       const source = readFileSync(resolve(process.cwd(), file), 'utf8');
       expect(source, file).not.toMatch(/No official (site|website)/i);
       expect(source, file).not.toMatch(/Directory only/);

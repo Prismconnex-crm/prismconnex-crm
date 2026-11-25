@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -15,7 +16,7 @@ import {
     Users,
     X,
 } from "lucide-react";
-import { BettExhibitorGrid } from "@/components/crm/bett-exhibitor-grid";
+import { ExhibitorCardGrid } from "@/components/events/exhibitor-card-grid";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { OFFICIAL_DIALOG_CLASS, OfficialPageView } from "@/components/find-shows/official-page-view";
 import { closedWebsiteViewer, openWebsiteViewer, type WebsiteViewerState } from "@/lib/exhibitors/website-viewer";
@@ -26,23 +27,27 @@ import type { FindShowEvent } from "@/types/find-shows";
 import type { Exhibitor } from "@/types/exhibitors";
 
 /**
- * The Exhibitors tab: every event renders BETT's paginated card grid
- * (components/crm/bett-exhibitor-grid.tsx) over its own EventExhibitor rows.
- * BETT's cards open its Companies-page profile; every other event's open the
- * details drawer below.
+ * The Exhibitors tab: every event renders the same paginated card grid
+ * (components/events/exhibitor-card-grid.tsx) over its own EventExhibitor rows.
+ * Per-event behaviour — a card opening the Companies-page profile instead of the
+ * details drawer, the in-app viewer, the published "Expected" total — comes from
+ * lib/exhibitors/event-exhibitor-config.ts, so a newly imported event needs no code.
  */
-/** Expected exhibitor counts per event, from the show's published figures. */
-export const EXPECTED_EXHIBITORS: Record<string, number> = {
-    'BETT SHOW': 316,
-};
 
 /**
  * Exhibitors tab. Reads the event's imported exhibitors from /api/exhibitors (see lib/exhibitors/crm-sync.ts
- * for how public lists reach it) and renders them as BETT's searchable, sortable, paginated card grid.
+ * for how public lists reach it) and renders them as the searchable, sortable, paginated card grid.
  */
 export function ExhibitorsPanel({ event }: { event: FindShowEvent }) {
     const layout = exhibitorTabLayout(event);
-    return <EventExhibitorGrid event={event} bettProfile={layout.grid === 'bett'} inAppViewer={layout.inAppViewer} />;
+    return (
+        <EventExhibitorGrid
+            event={event}
+            companyProfile={layout.grid === 'bett'}
+            inAppViewer={layout.inAppViewer}
+            expected={layout.expected}
+        />
+    );
 }
 
 /**
@@ -83,15 +88,48 @@ function useReturnedExhibitor(eventSlug: string, open: (exhibitor: Exhibitor) =>
 }
 
 /**
- * BETT's card grid for every event. A card opens this tab's details drawer — except on BETT, whose cards open
- * its Companies-page profile (`bettProfile`). With the in-app viewer (AAPEX), "View detail" / "Open show
- * directory" opens the page inside Prismconnex; otherwise it opens in a new tab as on BETT. The grid stays
- * mounted underneath both, so closing either returns to the same search, sort, page and scroll position.
- * An exhibitor asked for from the public page before sign-in opens in the drawer on every event, BETT too,
- * so the visitor stays on the event they came from.
+ * A card click on an event whose exhibitors were also imported as companies (BETT): open that Companies-page
+ * profile. `exhibitorId` is what the profile loads by, so a renamed exhibitor keeps working; the slug only
+ * makes the URL readable.
  */
-function EventExhibitorGrid({ event, bettProfile, inAppViewer }: { event: FindShowEvent; bettProfile: boolean; inAppViewer: boolean }) {
+function useOpenCompanyProfile() {
+    const router = useRouter();
+    return useCallback(
+        (exhibitor: Exhibitor) => {
+            const slug =
+                exhibitor.name
+                    .toLowerCase()
+                    .normalize("NFKD")
+                    .replace(/[^a-z0-9]+/g, "-")
+                    .replace(/^-+|-+$/g, "") || "exhibitor";
+            router.push(`/app/companies/${slug}?source=bett&exhibitorId=${encodeURIComponent(exhibitor.id)}`);
+        },
+        [router]
+    );
+}
+
+/**
+ * The shared card grid for every event. A card opens this tab's details drawer — except where the event's
+ * config sets `cardClick: 'company-profile'` (BETT), whose cards open the Companies-page profile
+ * (`companyProfile`). With the in-app viewer (AAPEX), "View detail" / "Open show directory" opens the page
+ * inside Prismconnex; otherwise it opens in a new tab. The grid stays mounted underneath both, so closing
+ * either returns to the same search, sort, page and scroll position. An exhibitor asked for from the public
+ * page before sign-in opens in the drawer on every event, BETT too, so the visitor stays on the event they
+ * came from.
+ */
+function EventExhibitorGrid({
+    event,
+    companyProfile,
+    inAppViewer,
+    expected,
+}: {
+    event: FindShowEvent;
+    companyProfile: boolean;
+    inAppViewer: boolean;
+    expected: number | null;
+}) {
     const [detail, setDetail] = useState<Exhibitor | null>(null);
+    const openCompanyProfile = useOpenCompanyProfile();
     const [viewer, setViewer] = useState<WebsiteViewerState>(closedWebsiteViewer);
     const openViewer = inAppViewer ? (ex: Exhibitor) => setViewer(openWebsiteViewer(ex)) : undefined;
     const { missing, dismissMissing } = useReturnedExhibitor(event.slug, setDetail);
@@ -107,10 +145,11 @@ function EventExhibitorGrid({ event, bettProfile, inAppViewer }: { event: FindSh
                     </button>
                 </div>
             ) : null}
-            <BettExhibitorGrid
+            <ExhibitorCardGrid
                 eventSlug={event.slug}
-                expected={EXPECTED_EXHIBITORS[event.name] ?? null}
-                onSelect={bettProfile ? undefined : setDetail}
+                expected={expected}
+                onSelect={companyProfile ? openCompanyProfile : setDetail}
+                selectTitle={(ex) => (companyProfile ? `View ${ex.name} on the Companies page` : `View ${ex.name} details`)}
                 onOpenWebsite={openViewer}
             />
             <ExhibitorDetailPanel

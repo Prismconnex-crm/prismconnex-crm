@@ -2,21 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowDownAZ, ArrowUpDown, ArrowUpZA, ChevronLeft, ChevronRight, ExternalLink, Globe2, MapPin, Search, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Exhibitor } from "@/types/exhibitors";
 import { exhibitorCardAction, exhibitorOfficialWebsite } from "@/lib/exhibitors/card-links";
 
 /**
- * Exhibitor browser for BETT (and AAPEX, see components/events/exhibitors-panel.tsx): a card grid instead of
- * the shared vertical list. Server-paginated through /api/exhibitors (page/pageSize/q/sort), with page and
- * pageSize mirrored into the URL so a refresh restores the same view.
+ * The CRM Exhibitors tab's card grid — one component for every event (BETT, AAPEX, ALLES FÜR DEN GAST and
+ * any event imported later). Server-paginated through /api/exhibitors (page/pageSize/q/sort/dir), with that
+ * state mirrored into the URL so a refresh restores the same view.
  *
- * By default — BETT — clicking a card navigates to the Companies page filtered to that exhibitor, and the two
- * links inside a card — the domain and the "View detail" pill — open the exhibitor's own site in a new tab,
- * stopping the click from reaching the card underneath. Another event can pass `onSelect` (what a card click
- * does) and `onOpenWebsite` (what the pill does) instead: the BETT company profile is BETT's own page.
+ * Nothing in here knows which event it shows. What a card click does (`onSelect`) and whether "View detail"
+ * opens inside Prismconnex (`onOpenWebsite`) come from components/events/exhibitors-panel.tsx, which reads
+ * them from lib/exhibitors/event-exhibitor-config.ts. Every link on a card comes from the exhibitor's own row
+ * (lib/exhibitors/card-links.ts) — nothing is guessed, and no event borrows another's directory. The two
+ * links inside a card stop the click from reaching the card underneath.
  */
 
 const PAGE_SIZE_OPTIONS = [24, 48, 96];
@@ -95,16 +95,20 @@ function pageWindow(current: number, total: number): (number | "gap")[] {
   return out;
 }
 
-export function BettExhibitorGrid({
+export function ExhibitorCardGrid({
   eventSlug,
   expected,
   onSelect,
+  selectTitle,
   onOpenWebsite,
 }: {
   eventSlug: string;
+  /** The show's own published total, from the event's config; null hides the "Expected" chip. */
   expected?: number | null;
-  /** A card click; defaults to BETT's company profile on the Companies page. */
-  onSelect?: (exhibitor: Exhibitor) => void;
+  /** A card click. */
+  onSelect: (exhibitor: Exhibitor) => void;
+  /** Tooltip for a card click. */
+  selectTitle: (exhibitor: Exhibitor) => string;
   /** The "View detail" pill; defaults to the exhibitor's page in a new tab. */
   onOpenWebsite?: (exhibitor: Exhibitor) => void;
 }) {
@@ -130,32 +134,6 @@ export function BettExhibitorGrid({
     setQuery(urlQuery);
     setReady(true);
   }, []);
-
-  const router = useRouter();
-
-  /**
-   * Clicking a card leaves for the Companies page with the exhibitor's name as
-   * the search, instead of opening a contact card in place. The exhibitors were
-   * imported into DiscoveryCompany, so the company record is the fuller view of
-   * the same organisation — `?q=` is the param the Companies section already
-   * reads on mount, so no other wiring is needed.
-   */
-  const openInCompanies = useCallback(
-    (exhibitor: Exhibitor) => {
-      // The slug is for a readable, shareable URL; `exhibitorId` is what the
-      // profile actually loads by, so a renamed exhibitor keeps working.
-      const slug =
-        exhibitor.name
-          .toLowerCase()
-          .normalize("NFKD")
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "") || "exhibitor";
-      router.push(
-        `/app/companies/${slug}?source=bett&exhibitorId=${encodeURIComponent(exhibitor.id)}`
-      );
-    },
-    [router]
-  );
 
   /**
    * Changing the page size resets to page 1 — page 7 of 24 does not exist once
@@ -364,8 +342,8 @@ export function BettExhibitorGrid({
               <ExhibitorCard
                 key={ex.id}
                 exhibitor={ex}
-                onSelect={onSelect ?? openInCompanies}
-                selectTitle={onSelect ? `View ${ex.name} details` : `View ${ex.name} on the Companies page`}
+                onSelect={onSelect}
+                selectTitle={selectTitle(ex)}
                 onOpenWebsite={onOpenWebsite}
               />
             ))}
@@ -470,10 +448,11 @@ function ExhibitorCard({
   const action = exhibitorCardAction(exhibitor);
 
   return (
-    // Was an <a> straight to the exhibitor's site. The card now navigates to
-    // that company on the Companies page, and the website moved to the pill at
-    // the bottom, which is a real link and stops the click from bubbling. Same
-    // classes and markup as before, so the grid is visually unchanged.
+    // Was an <a> straight to the exhibitor's site. A card click now does what
+    // the panel passes as `onSelect` (the details drawer, or the Companies-page
+    // profile where the event's config says so), and the website moved to the
+    // pill at the bottom, which is a real link and stops the click from
+    // bubbling. Same classes and markup as before, so the grid is visually unchanged.
     <div
       role="button"
       tabIndex={0}
