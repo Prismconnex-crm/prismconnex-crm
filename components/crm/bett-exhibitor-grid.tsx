@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDownAZ, ArrowUpDown, ArrowUpZA, ChevronLeft, ChevronRight, ExternalLink, Globe2, MapPin, Search, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Exhibitor } from "@/types/exhibitors";
+import { exhibitorCardAction, exhibitorOfficialWebsite } from "@/lib/exhibitors/card-links";
 
 /**
  * Exhibitor browser for BETT (and AAPEX, see components/events/exhibitors-panel.tsx): a card grid instead of
@@ -17,9 +18,6 @@ import type { Exhibitor } from "@/types/exhibitors";
  * stopping the click from reaching the card underneath. Another event can pass `onSelect` (what a card click
  * does) and `onOpenWebsite` (what the pill does) instead: the BETT company profile is BETT's own page.
  */
-
-/** Last-resort target when an exhibitor published no site and no directory page. */
-const BETT_DIRECTORY_FALLBACK = "https://uk.bettshow.com/solution-providers";
 
 const PAGE_SIZE_OPTIONS = [24, 48, 96];
 const DEFAULT_PAGE_SIZE = 24;
@@ -41,11 +39,6 @@ type ExhibitorPage = {
   withWebsiteCount: number;
   totalPages: number;
 };
-
-/** website -> this exhibitor's directory page -> the event directory -> BETT's. */
-function exhibitorHref(ex: Exhibitor) {
-  return ex.website || ex.profileUrl || ex.directoryUrl || BETT_DIRECTORY_FALLBACK;
-}
 
 function prettyDomain(url: string | null | undefined) {
   if (!url) return null;
@@ -470,8 +463,11 @@ function ExhibitorCard({
   onOpenWebsite?: (exhibitor: Exhibitor) => void;
 }) {
   const [logoFailed, setLogoFailed] = useState(false);
-  const href = exhibitorHref(exhibitor);
-  const domain = prettyDomain(exhibitor.website);
+  // Links come only from this exhibitor's own row (lib/exhibitors/card-links.ts): no website means a blank
+  // website area, and no link at all means no pill — never placeholder text or another event's directory.
+  const website = exhibitorOfficialWebsite(exhibitor);
+  const domain = prettyDomain(website);
+  const action = exhibitorCardAction(exhibitor);
 
   return (
     // Was an <a> straight to the exhibitor's site. The card now navigates to
@@ -534,12 +530,12 @@ function ExhibitorCard({
       <div className="mt-auto pt-3">
         {domain ? (
           // The domain is its own link to the official site. `domain` is
-          // derived from exhibitor.website, so it is non-null exactly when
-          // that URL exists — no fallback to the show directory here, unlike
-          // exhibitorHref. stopPropagation keeps the card's onSelect from
-          // firing underneath, so the click opens the site and nothing else.
+          // derived from the verified website, so it is non-null exactly when
+          // that URL exists — no fallback to the show directory here.
+          // stopPropagation keeps the card's onSelect from firing underneath,
+          // so the click opens the site and nothing else.
           <a
-            href={exhibitor.website!}
+            href={website!}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(event) => event.stopPropagation()}
@@ -549,10 +545,8 @@ function ExhibitorCard({
             <Globe2 className="size-3 shrink-0 text-indigo-400" />
             <span className="truncate">{domain}</span>
           </a>
-        ) : (
-          <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500">No official site published</p>
-        )}
-        {onOpenWebsite ? (
+        ) : null}
+        {!action ? null : onOpenWebsite ? (
           // Same pill, handled in the app instead of a new tab; stopPropagation as for the link below.
           <button
             type="button"
@@ -561,30 +555,22 @@ function ExhibitorCard({
               onOpenWebsite(exhibitor);
             }}
             onKeyDown={(event) => event.stopPropagation()}
-            title={
-              exhibitor.website
-                ? `Open ${exhibitor.name} official website in Prismconnex`
-                : "No official site published — opens the show directory in Prismconnex"
-            }
+            title={`${action.label} — ${exhibitor.name}, in Prismconnex`}
             className={`w-full ${VIEW_DETAIL_CLASS}`}
           >
-            {exhibitor.website ? "View detail" : "Open show directory"}
+            {action.label}
             <ExternalLink className="size-3" />
           </button>
         ) : (
           <a
-            href={href}
+            href={action.href}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(event) => event.stopPropagation()}
-            title={
-              exhibitor.website
-                ? `Open ${exhibitor.name} official website`
-                : "No official site published — opens the show directory"
-            }
+            title={`${action.label} — ${exhibitor.name}`}
             className={VIEW_DETAIL_CLASS}
           >
-            {exhibitor.website ? "View detail" : "Open show directory"}
+            {action.label}
             <ExternalLink className="size-3" />
           </a>
         )}
