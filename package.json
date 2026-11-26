@@ -19,7 +19,8 @@
     "event-timings:discover": "node scripts/event-timings/run.mjs",
     "exhibitors:discover": "node scripts/exhibitors/run.mjs",
     "exhibitors:sync-crm": "node scripts/exhibitors/sync-crm.mjs",
-    "exhibitors:directories": "node scripts/exhibitors/directories-report.mjs"
+    "exhibitors:directories": "node scripts/exhibitors/directories-report.mjs",
+    "exhibitors:enrich-websites": "node scripts/exhibitors/enrich-websites.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
