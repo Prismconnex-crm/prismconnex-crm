@@ -14,7 +14,7 @@ import {
     startOfMonth,
     startOfWeek,
 } from "./dates";
-import type { CalendarProvider } from "@/lib/integrations/calendar/providers";
+import type { CalendarSource } from "./sources";
 import type { CalendarEventDTO, CalendarEventInput, CalendarEventPatch } from "@/models/calendar-integration";
 
 /**
@@ -36,7 +36,7 @@ export const AGENDA_DAYS = 30;
 export type WeekStart = 0 | 1;
 
 export type GridEvent = CalendarEventDTO & {
-    provider: CalendarProvider;
+    provider: CalendarSource;
     /** Unique across providers and calendars: provider/calendarId/eventId. */
     key: string;
     startDate: Date;
@@ -44,7 +44,7 @@ export type GridEvent = CalendarEventDTO & {
     endDate: Date;
 };
 
-export function calendarKey(provider: CalendarProvider, calendarId: string) {
+export function calendarKey(provider: CalendarSource, calendarId: string) {
     return `${provider}/${calendarId}`;
 }
 
@@ -53,7 +53,7 @@ function parseEventTime(value: string) {
     return parseISO(value);
 }
 
-export function toGridEvent(event: CalendarEventDTO, provider: CalendarProvider): GridEvent {
+export function toGridEvent(event: CalendarEventDTO, provider: CalendarSource): GridEvent {
     const startDate = parseEventTime(event.start);
     let endDate = event.end ? parseEventTime(event.end) : startDate;
     if (Number.isNaN(endDate.getTime()) || endDate < startDate) endDate = startDate;

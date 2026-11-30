@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CalendarProvider } from "@/lib/integrations/calendar/providers";
+import { WORKSPACE_CALENDAR_KEY, type CalendarSource } from "@/lib/calendar-view/sources";
 import type {
     CalendarConnectionDTO,
     CalendarEventDTO,
@@ -14,26 +14,28 @@ import type {
 } from "@/models/calendar-integration";
 import { MAX_SYNC_CALENDARS } from "@/models/calendar-integration";
 import { calendarKey, DEFAULT_EVENT_COLOR, toGridEvent, type GridEvent } from "@/lib/calendar-view/grid";
+import { withCountryHolidays } from "@/lib/calendar-view/country-holidays";
 
 /**
  * Data for the in-app calendar. Everything goes through this app's own API —
- * the browser never sees a Google token. Events are not stored in the CRM:
- * they are read from Google for the visible range on every open, range change
- * and "Sync now", so nothing here can overwrite CRM data or drift out of date.
+ * the browser never sees provider tokens. PrismConnex events are stored in
+ * the workspace; external events are read from their providers for the
+ * visible range on every open, range change and "Sync now".
  */
 
 export type CalendarEntry = CalendarSummaryDTO & {
-    provider: CalendarProvider;
+    provider: CalendarSource;
     key: string;
     accountEmail: string | null;
     color: string;
+    suggestedHoliday?: boolean;
 };
 
-export type ProviderProblem = { provider: CalendarProvider; message: string; reconnect: boolean };
+export type ProviderProblem = { provider: CalendarSource; message: string; reconnect: boolean };
 
 type ApiFailure = { message: string; reason: string | null; status: number };
 
-const SELECTION_STORAGE_KEY = "pcx.calendar.selected.v1";
+const SELECTION_STORAGE_KEY = "pcx.calendar.selected.v2";
 
 async function readJson<T>(res: Response): Promise<T> {
     if (res.ok) return (await res.json()) as T;
@@ -60,7 +62,9 @@ const needsReconnect = (failure: ApiFailure) =>
 function loadSelection(): Set<string> | null {
     try {
         const raw = window.localStorage.getItem(SELECTION_STORAGE_KEY);
-        return raw ? new Set(JSON.parse(raw) as string[]) : null;
+        if (raw) return new Set(JSON.parse(raw) as string[]);
+        const legacy = window.localStorage.getItem("pcx.calendar.selected.v1");
+        return legacy ? new Set([...(JSON.parse(legacy) as string[]), WORKSPACE_CALENDAR_KEY]) : null;
     } catch {
         return null;
     }
@@ -83,7 +87,7 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
     const [syncing, setSyncing] = useState(false);
     const [setupError, setSetupError] = useState<string | null>(null);
     const [problems, setProblems] = useState<ProviderProblem[]>([]);
-    const [failures, setFailures] = useState<(CalendarSyncFailureDTO & { provider: CalendarProvider })[]>([]);
+    const [failures, setFailures] = useState<(CalendarSyncFailureDTO & { provider: CalendarSource })[]>([]);
     const [syncedAt, setSyncedAt] = useState<string | null>(null);
     const [syncError, setSyncError] = useState<string | null>(null);
     const syncRequest = useRef(0);
@@ -94,9 +98,15 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
         setLoadingSetup(true);
         setSetupError(null);
         try {
-            const status = await readJson<CalendarStatusResponse>(await fetch("/api/integrations/calendar", { cache: "no-store" }));
-            if (status.storageError) setSetupError(status.storageError);
-            const usable = status.connections.filter((c) => c.status !== "disconnected");
+            const [external, native] = await Promise.allSettled([
+                fetch("/api/integrations/calendar", { cache: "no-store" }).then(readJson<CalendarStatusResponse>),
+                fetch("/api/workspace-calendar", { cache: "no-store" }).then(readJson<{ calendar: CalendarSummaryDTO }>),
+            ]);
+            const status = external.status === "fulfilled" ? external.value : null;
+            if (external.status === "rejected") setSetupError(asFailure(external.reason).message);
+            if (native.status === "rejected") setSetupError(asFailure(native.reason).message);
+            if (status?.storageError) setSetupError(status.storageError);
+            const usable = status?.connections.filter((c) => c.status !== "disconnected") ?? [];
             setConnections(usable);
 
             const nextProblems: ProviderProblem[] = [];
@@ -106,7 +116,8 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
                         const { calendars: list } = await readJson<{ calendars: CalendarSummaryDTO[] }>(
                             await fetch(`/api/integrations/calendar/${connection.provider}/calendars`, { cache: "no-store" })
                         );
-                        return list.map<CalendarEntry>((c) => ({
+                        const available = connection.provider === "google" ? withCountryHolidays(list) : list;
+                        return available.map<CalendarEntry>((c) => ({
                             ...c,
                             provider: connection.provider,
                             key: calendarKey(connection.provider, c.id),
@@ -121,6 +132,10 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
                 })
             );
             const all = lists.flat().sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name));
+            if (native.status === "fulfilled") all.unshift({
+                ...native.value.calendar, provider: "prismconnex", key: WORKSPACE_CALENDAR_KEY,
+                accountEmail: null, color: native.value.calendar.color || DEFAULT_EVENT_COLOR,
+            });
             setCalendars(all);
             setProblems(nextProblems);
 
@@ -128,7 +143,7 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
             const known = new Set(all.map((c) => c.key));
             const restored = stored ? new Set(Array.from(stored).filter((key) => known.has(key))) : null;
             // First visit: every calendar the person can see, up to the sync cap per account.
-            const initial = restored && restored.size ? restored : new Set(all.slice(0, MAX_SYNC_CALENDARS).map((c) => c.key));
+            const initial = restored ?? new Set(all.filter((c) => !c.suggestedHoliday).slice(0, MAX_SYNC_CALENDARS).map((c) => c.key));
             setSelected(initial);
         } catch (error) {
             setSetupError(asFailure(error).message);
@@ -158,7 +173,7 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
 
     const sync = useCallback(async () => {
         const request = ++syncRequest.current;
-        const byProvider = new Map<CalendarProvider, string[]>();
+        const byProvider = new Map<CalendarSource, string[]>();
         for (const calendar of calendars) {
             if (!selected.has(calendar.key)) continue;
             const ids = byProvider.get(calendar.provider) ?? [];
@@ -180,7 +195,7 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
                 const params = new URLSearchParams({ calendarIds: ids.join(","), from, to });
                 try {
                     const data = await readJson<CalendarSyncResponse>(
-                        await fetch(`/api/integrations/calendar/${provider}/sync?${params}`, { cache: "no-store" })
+                        await fetch(provider === "prismconnex" ? `/api/workspace-calendar/events?${params}` : `/api/integrations/calendar/${provider}/sync?${params}`, { cache: "no-store" })
                     );
                     return { provider, data, failure: null as ApiFailure | null };
                 } catch (error) {
@@ -192,7 +207,7 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
         if (request !== syncRequest.current) return;
 
         const nextEvents: GridEvent[] = [];
-        const nextFailures: (CalendarSyncFailureDTO & { provider: CalendarProvider })[] = [];
+        const nextFailures: (CalendarSyncFailureDTO & { provider: CalendarSource })[] = [];
         const nextProblems: ProviderProblem[] = [];
         let latest: string | null = null;
         for (const { provider, data, failure } of results) {
@@ -201,7 +216,7 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
                 data.failures.forEach((f) => nextFailures.push({ ...f, provider }));
                 if (data.syncedAt && (!latest || data.syncedAt > latest)) latest = data.syncedAt;
             } else if (failure) {
-                nextProblems.push({ provider, message: failure.message, reconnect: needsReconnect(failure) });
+                nextProblems.push({ provider, message: failure.message, reconnect: provider !== "prismconnex" && needsReconnect(failure) });
             }
         }
         setEvents(nextEvents);
@@ -219,8 +234,10 @@ export function useCalendarWorkspace(range: { start: Date; end: Date }) {
 
     /* ----------------------------- mutations ----------------------------- */
 
-    const eventUrl = (provider: CalendarProvider, calendarId: string, eventId?: string) =>
-        `/api/integrations/calendar/${provider}/events${eventId ? `/${encodeURIComponent(eventId)}` : ""}?calendarId=${encodeURIComponent(calendarId)}`;
+    const eventUrl = (provider: CalendarSource, calendarId: string, eventId?: string) =>
+        provider === "prismconnex"
+            ? `/api/workspace-calendar/events${eventId ? `/${encodeURIComponent(eventId)}` : ""}`
+            : `/api/integrations/calendar/${provider}/events${eventId ? `/${encodeURIComponent(eventId)}` : ""}?calendarId=${encodeURIComponent(calendarId)}`;
 
     const mutate = useCallback(
         async (run: () => Promise<Response>) => {

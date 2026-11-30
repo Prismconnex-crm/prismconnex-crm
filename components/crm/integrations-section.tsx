@@ -75,7 +75,7 @@ const TILE_CATEGORY: Record<string, Category | null> = {
 };
 
 const SOCIAL_PROVIDERS = ["LinkedIn", "Facebook", "Instagram", "X (Twitter)"];
-const EMAIL_PROVIDERS = ["Outlook Mail", "Gmail", "Yahoo Mail", "Microsoft 365"];
+const EMAIL_PROVIDERS = ["Outlook Mail", "Gmail", "Microsoft 365"];
 const VIDEO_PROVIDERS = ["Zoom", "Google Meet", "Microsoft Teams"];
 const TEAMS_MEETING_URL = "https://teams.live.com/meet/938261176430?p=nVaxCW5NrQpjfkEGvi";
 const ZOOM_APP_DOWNLOAD_URL = "https://apps.microsoft.com/detail/XP99J3KP4XZ4VV?hl=en-US&gl=IN&ocid=pdpshare";
@@ -126,8 +126,6 @@ function ProviderMark({ provider, size = "small" }: { provider: string; size?: "
                 return <HardDrive {...common} />;
             case "Gmail":
                 return <Image src="/images/gmail-current.svg" alt="" width={size === "large" ? 40 : 16} height={size === "large" ? 40 : 16} className={`${sizeClass} shrink-0`} aria-hidden="true" />;
-            case "Yahoo Mail":
-                return <svg {...common}><path fill="#6001D2" d="M2 5h4l3.1 5.1L12.2 5h4l-5.2 8.1v5.8H7.5v-5.8L2 5Zm13.1 11.8h4v2.1h-4z"/><path fill="#6001D2" d="m16.1 5h4l-1.7 9h-3.7z"/></svg>;
             default:
                 return <svg {...common}><rect x="3" y="3" width="18" height="18" rx="5" fill="#4285F4"/><path d="m7 8 10 8M17 8 7 16" stroke="white" strokeWidth="2.2" strokeLinecap="round"/></svg>;
         }
@@ -590,7 +588,6 @@ function ManualSetupDialog({
             providers: [
                 ["Outlook Mail", "Personal Outlook.com, Hotmail and Live accounts"],
                 ["Gmail", "Google Workspace and Gmail accounts"],
-                ["Yahoo Mail", "Yahoo Mail accounts"],
                 ["Microsoft 365", "Work or school Microsoft accounts"],
             ],
         },
@@ -1165,6 +1162,14 @@ export function IntegrationsSection() {
                             className="grid grid-cols-1 gap-4 md:grid-cols-2"
                             aria-label="Calendar integrations"
                         >
+                            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#22304A] dark:bg-[#111B2E]">
+                                <div className="flex items-center justify-between gap-3">
+                                    <h3 className="text-base font-bold text-slate-900 dark:text-white">PrismConnex Calendar</h3>
+                                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Default</span>
+                                </div>
+                                <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">Shared with everyone in your workspace. Create and manage CRM events without connecting an external account.</p>
+                                <Link href="/app/calendar" className="mt-4 inline-flex rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Open calendar</Link>
+                            </div>
                             {[
                                 {
                                     name: "Google Calendar",
@@ -1308,7 +1313,7 @@ export function IntegrationsSection() {
                                     : providerGridCategory === "social"
                                         ? socialLink ? `Open the PrismConnex ${provider} profile.` : "Connect your PrismConnex page when its profile URL is available."
                                         : providerGridCategory === "email"
-                                            ? provider === "Outlook Mail" ? "Personal Outlook.com, Hotmail and Live accounts." : provider === "Gmail" ? "Google Workspace and Gmail accounts." : provider === "Yahoo Mail" ? "Yahoo Mail accounts." : "Work or school Microsoft accounts."
+                                            ? provider === "Outlook Mail" ? "Personal Outlook.com, Hotmail and Live accounts." : provider === "Gmail" ? "Google Workspace and Gmail accounts." : "Work or school Microsoft accounts."
                                             : providerGridCategory === "forms"
                                                 ? "Capture website leads in your CRM."
                                                 : providerGridCategory === "webhooks"

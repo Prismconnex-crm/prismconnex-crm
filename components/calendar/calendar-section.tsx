@@ -16,7 +16,7 @@ import {
     Settings2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CALENDAR_PROVIDER_META, type CalendarProvider } from "@/lib/integrations/calendar/providers";
+import { CALENDAR_SOURCE_META, type CalendarSource } from "@/lib/calendar-view/sources";
 import {
     CALENDAR_VIEWS,
     calendarKey,
@@ -107,10 +107,9 @@ export function CalendarSection() {
 
     const openCalendar = openEvent ? ws.calendarByKey.get(calendarKey(openEvent.provider, openEvent.calendarId)) : undefined;
     const canCreate = ws.calendars.some((c) => c.canEdit);
-    const noConnection = !ws.loadingSetup && ws.connections.length === 0;
 
     const accounts = useMemo(() => {
-        const groups = new Map<string, { provider: CalendarProvider; email: string | null; calendars: CalendarEntry[] }>();
+        const groups = new Map<string, { provider: CalendarSource; email: string | null; calendars: CalendarEntry[] }>();
         for (const calendar of ws.calendars) {
             const id = `${calendar.provider}:${calendar.accountEmail ?? ""}`;
             const group = groups.get(id) ?? { provider: calendar.provider, email: calendar.accountEmail, calendars: [] };
@@ -120,7 +119,6 @@ export function CalendarSection() {
         return Array.from(groups.values());
     }, [ws.calendars]);
 
-    if (noConnection) return <NotConnected error={ws.setupError} />;
 
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -211,6 +209,9 @@ export function CalendarSection() {
 
                     <div className={cn(PANEL, "p-3")}>
                         <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">My calendars</h3>
+                        {ws.calendars.some((c) => c.suggestedHoliday) && (
+                            <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">Select country calendars to show their holidays. Dates are provided by Google Calendar.</p>
+                        )}
                         {ws.loadingSetup ? (
                             <div className="space-y-2">
                                 {[0, 1, 2].map((i) => (
@@ -224,7 +225,7 @@ export function CalendarSection() {
                                 {accounts.map((account) => (
                                     <div key={`${account.provider}:${account.email}`}>
                                         {accounts.length > 1 && (
-                                            <p className="mb-1 truncate text-[10.5px] font-semibold text-slate-400">{account.email ?? CALENDAR_PROVIDER_META[account.provider].label}</p>
+                                            <p className="mb-1 truncate text-[10.5px] font-semibold text-slate-400">{account.email ?? CALENDAR_SOURCE_META[account.provider].label}</p>
                                         )}
                                         <ul className="space-y-0.5">
                                             {account.calendars.map((calendar) => {
@@ -241,7 +242,7 @@ export function CalendarSection() {
                                                             >
                                                                 {on && <Check className="size-3 text-white" strokeWidth={3} />}
                                                             </span>
-                                                            <span className="min-w-0 flex-1 truncate">{calendar.name}</span>
+                                                            <span className="min-w-0 flex-1" title={calendar.name}>{calendar.name}</span>
                                                             {failed && <AlertTriangle className="size-3.5 shrink-0 text-amber-500" aria-label="Couldn't load this calendar" />}
                                                             {!calendar.canEdit && <span className="shrink-0 text-[9.5px] text-slate-400">view</span>}
                                                         </label>
@@ -257,6 +258,7 @@ export function CalendarSection() {
 
                     <div className={cn(PANEL, "p-3")}>
                         <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Connected accounts</h3>
+                        <p className="mb-2 text-[12px] text-slate-500 dark:text-slate-400">PrismConnex Calendar is shared with everyone in this workspace.</p>
                         <ul className="space-y-2">
                             {ws.connections.map((connection) => {
                                 const problem = ws.problems.find((p) => p.provider === connection.provider);
@@ -265,7 +267,7 @@ export function CalendarSection() {
                                     <li key={connection.provider} className="flex items-start gap-2">
                                         <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", ok ? "bg-emerald-500" : "bg-amber-500")} />
                                         <div className="min-w-0 flex-1">
-                                            <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-100">{CALENDAR_PROVIDER_META[connection.provider].label}</p>
+                                            <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-100">{CALENDAR_SOURCE_META[connection.provider].label}</p>
                                             <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{connection.accountEmail ?? "Account connected"}</p>
                                             {!ok && (
                                                 <a href={`/api/integrations/calendar/${connection.provider}/connect`} className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
@@ -358,10 +360,10 @@ function SyncStatus({ syncing, syncedAt, problemCount }: { syncing: boolean; syn
 }
 
 function Banners({ ws }: { ws: ReturnType<typeof useCalendarWorkspace> }) {
-    const messages: { key: string; text: string; reconnect?: CalendarProvider }[] = [];
+    const messages: { key: string; text: string; reconnect?: CalendarSource }[] = [];
     if (ws.setupError) messages.push({ key: "setup", text: ws.setupError });
     ws.problems.forEach((p) =>
-        messages.push({ key: `p:${p.provider}`, text: `${CALENDAR_PROVIDER_META[p.provider].label}: ${p.message}`, reconnect: p.reconnect ? p.provider : undefined })
+        messages.push({ key: `p:${p.provider}`, text: `${CALENDAR_SOURCE_META[p.provider].label}: ${p.message}`, reconnect: p.reconnect && p.provider !== "prismconnex" ? p.provider : undefined })
     );
     if (ws.failures.length) {
         const names = ws.failures.map((f) => ws.calendarByKey.get(calendarKey(f.provider, f.calendarId))?.name ?? f.calendarId);
@@ -385,24 +387,3 @@ function Banners({ ws }: { ws: ReturnType<typeof useCalendarWorkspace> }) {
     );
 }
 
-function NotConnected({ error }: { error: string | null }) {
-    return (
-        <div className={cn(PANEL, "mx-auto flex max-w-lg flex-col items-center gap-3 p-8 text-center")}>
-            <span className="flex size-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
-                <CalendarDays className="size-6" />
-            </span>
-            <h1 className="text-[17px] font-bold text-slate-900 dark:text-white">Connect a calendar</h1>
-            <p className="text-[13px] text-slate-500 dark:text-slate-400">
-                {error ?? "Connect Google Calendar to see and manage your events here without leaving PrismConnex."}
-            </p>
-            <div className="mt-1 flex flex-wrap justify-center gap-2">
-                <a href="/api/integrations/calendar/google/connect" className="inline-flex h-9 items-center rounded-lg bg-indigo-600 px-4 text-[12.5px] font-bold text-white hover:bg-indigo-500">
-                    Connect Google Calendar
-                </a>
-                <Link href="/app/integrations" className={TOOL_BUTTON}>
-                    Go to Integrations
-                </Link>
-            </div>
-        </div>
-    );
-}

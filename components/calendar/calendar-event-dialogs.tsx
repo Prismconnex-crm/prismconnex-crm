@@ -250,7 +250,9 @@ export function EventFormDialog({
                     <DialogDescription className="text-[12px] text-slate-500 dark:text-slate-400">
                         {editing?.recurringEventId
                             ? "This changes only this occurrence of the recurring event."
-                            : "Saved straight to your connected calendar."}
+                            : target?.provider === "prismconnex"
+                              ? "Shared with everyone in your workspace."
+                              : "Saved straight to your connected calendar."}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -320,7 +322,7 @@ export function EventFormDialog({
                         <label className="block space-y-1">
                             <span className={LABEL}>Guests</span>
                             <input className={INPUT} value={values.attendees} onChange={(e) => set("attendees", e.target.value)} placeholder="name@company.com, another@company.com" />
-                            <span className="block text-[11px] text-slate-400">Guests receive an email invitation from your calendar.</span>
+                            <span className="block text-[11px] text-slate-400">{target?.provider === "prismconnex" ? "Guest addresses are saved with the event. Email invitations are not sent." : "Guests receive an email invitation from your calendar."}</span>
                         </label>
 
                         {target?.provider === "google" &&
@@ -390,8 +392,8 @@ export function DeleteEventDialog({
                 <DialogHeader>
                     <DialogTitle className="text-[16px] font-bold">Delete this event?</DialogTitle>
                     <DialogDescription className="text-[12.5px] text-slate-500 dark:text-slate-400">
-                        “{event?.title}” will be removed from your Google Calendar
-                        {event?.attendees.length ? " and guests will see it as cancelled" : ""}. This can’t be undone here.
+                        “{event?.title}” will be removed from {event?.provider === "prismconnex" ? "the shared PrismConnex Calendar for everyone in your workspace" : "your connected calendar"}
+                        {event?.provider !== "prismconnex" && event?.attendees.length ? " and guests will see it as cancelled" : ""}. This can’t be undone here.
                         {event?.recurringEventId ? " Only this occurrence is deleted." : ""}
                     </DialogDescription>
                 </DialogHeader>
