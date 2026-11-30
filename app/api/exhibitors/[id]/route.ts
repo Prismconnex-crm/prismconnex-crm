@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
+import { getSessionPayload } from "@/lib/auth/session";
+import { alwaysShowContactIcons, getCompanyContacts, type CompanyContact } from "@/lib/companies/company-contacts";
+import { prospeoTargetFor } from "@/lib/prospeo/pilot";
+import { listProspeoContacts } from "@/lib/prospeo/service";
+import { findShowEventsBySlug } from "@/lib/find-shows/catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +24,8 @@ export const dynamic = "force-dynamic";
  * "ClassVR".
  *
  * Not tenant-scoped, matching /api/exhibitors and /api/companies — both read
- * shared reference data rather than workspace data.
+ * shared reference data rather than workspace data. Signed-in users only, like
+ * /api/exhibitors: the record carries the directory's named contact.
  */
 
 /** Bare host, lower-case, no scheme/www/trailing slash — the shape DiscoveryCompany.domain is stored in. */
@@ -49,6 +55,30 @@ function normalizeName(name: string): string {
     .trim();
 }
 
+const BETT_SLUG = "bett-show-london-2027-01-20";
+
+/**
+ * The show this exhibitor record belongs to, as the profile's trade-show banner,
+ * exhibitor record and Events tab state it. Read from the Find Shows catalog by
+ * slug, so every event's exhibitors get their own show rather than BETT's.
+ * BETT keeps its established wording ("BETT 2027", bettshow.com).
+ */
+function eventSummary(slug: string, directoryUrl: string | null) {
+  const exhibitorsHref = `/app/events/${slug}?tab=Exhibitors&page=1&pageSize=24`;
+  if (slug === BETT_SLUG) {
+    return { slug, label: "BETT 2027", location: "London, United Kingdom", dates: "20 - 22 Jan 2027", directoryDomain: "bettshow.com", exhibitorsHref };
+  }
+  const event = findShowEventsBySlug[slug];
+  const directoryDomain = domainOf(directoryUrl) ?? domainOf(event?.website ?? null);
+  if (!event) {
+    return { slug, label: null, location: null, dates: null, directoryDomain, exhibitorsHref };
+  }
+  const year = event.startDate?.slice(0, 4);
+  const label = year && !event.name.includes(year) ? `${event.name} ${year}` : event.name;
+  const location = [event.city, event.country && event.country !== "Unknown" ? event.country : null].filter(Boolean).join(", ") || null;
+  return { slug, label, location, dates: event.displayDate || null, directoryDomain, exhibitorsHref };
+}
+
 type CompanyMatch = {
   id: string;
   name: string;
@@ -64,6 +94,10 @@ type CompanyMatch = {
 
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   try {
+    if (!(await getSessionPayload())) {
+      return NextResponse.json({ error: "Sign in to view exhibitors." }, { status: 401 });
+    }
+
     const exhibitor = await prisma.eventExhibitor.findUnique({
       where: { id: params.id },
     });
@@ -109,7 +143,24 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       }
     }
 
+    // Imported Prospeo people (pilot exhibitors only; other exhibitors skip the query).
+    const prospeoContacts: CompanyContact[] = prospeoTargetFor(exhibitor.id)
+      ? (await listProspeoContacts(exhibitor.id)).map((row) => ({
+          fullName: row.fullName ?? "",
+          company: row.companyName,
+          jobTitle: row.jobTitle,
+          email: row.email,
+          mobile: row.mobile,
+          country: row.country,
+          personLinkedInUrl: row.personLinkedInUrl,
+          companyLinkedInUrl: row.companyLinkedInUrl,
+          emailStatus: row.emailStatus,
+          mobileStatus: row.mobileStatus,
+        }))
+      : [];
+
     return NextResponse.json({
+      event: eventSummary(exhibitor.eventSlug, exhibitor.sourceDirectoryUrl),
       exhibitor: {
         id: exhibitor.id,
         eventSlug: exhibitor.eventSlug,
@@ -136,6 +187,13 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         industryEvidence: exhibitor.industryEvidence,
         industrySource: exhibitor.industrySource,
       },
+      // Imported contact list for this company (People table), or null when
+      // none was imported — the profile then shows the directory contact card.
+      contacts: getCompanyContacts(domain, exhibitor, prospeoContacts),
+      // Prospeo pilot: the People tab offers "Fetch from Prospeo" only here.
+      prospeoEnabled: !!prospeoTargetFor(exhibitor.id),
+      // Show LinkedIn + paper-plane on every row, inert where no URL exists.
+      contactIconsAlways: alwaysShowContactIcons(domain, exhibitor.companyName),
       company,
       matchedBy: company ? (domain && company.domain?.toLowerCase() === domain ? "domain" : "name") : null,
     });

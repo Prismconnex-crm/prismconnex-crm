@@ -32,7 +32,8 @@ import { CompaniesAiSearch } from "@/components/companies/companies-ai-search";
 import { FilterChips } from "@/components/search/filter-chips";
 import { EventCatalogPanel } from "@/components/crm/event-catalog-panel";
 import { BettExhibitorProfile } from "@/components/crm/bett-exhibitor-profile";
-import { isBettExhibitorCompany } from "@/lib/exhibitors/bett";
+import { CompanyProfile } from "@/components/crm/company-profile";
+import { exhibitorIdFromTags, isBettExhibitorCompany } from "@/lib/exhibitors/bett";
 import type { EventFilters, EventResult } from "@/models/event-query";
 import {
   COMPANY_CATEGORIES,
@@ -104,6 +105,8 @@ type Company = {
   events: CompanyEvent[];
   deals: CompanyDeal[];
   activity: CompanyActivity[];
+  /** EventExhibitor this row was copied from (trade-show exhibitor import); its profile opens instead. */
+  exhibitorId?: string | null;
 };
 
 // Website link with a search-fallback: link straight to the real domain when it
@@ -678,12 +681,25 @@ export function CompaniesSection() {
    * exhibitor card links through. Null for every ordinary visit.
    */
   const [bettExhibitorId, setBettExhibitorId] = useState<string | null>(null);
+  /**
+   * Set when the URL carries ?companyId=<id> — how an ordinary catalog row
+   * links through to its own profile. Null for every list view.
+   */
+  const [profileCompanyId, setProfileCompanyId] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setBettExhibitorId(
-      params.get("source") === "bett" ? params.get("exhibitorId")?.trim() || null : null
-    );
+    // Re-read on every history change, not just on mount: Back from a profile
+    // is a popstate, and without this the section would stay on the profile.
+    const readParams = () => {
+      const params = new URLSearchParams(window.location.search);
+      setBettExhibitorId(
+        params.get("source") === "bett" ? params.get("exhibitorId")?.trim() || null : null
+      );
+      setProfileCompanyId(params.get("companyId")?.trim() || null);
+    };
+    readParams();
+    window.addEventListener("popstate", readParams);
+    return () => window.removeEventListener("popstate", readParams);
   }, []);
 
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -1355,6 +1371,20 @@ export function CompaniesSection() {
     async (id: string) => {
       const company = companies.find((row) => row.id === id) ?? savedCompanies.find((row) => row.id === id);
 
+      // Rows imported from any event's exhibitor list name their exact exhibitor
+      // record in a tag, so they open its profile with no lookup round trip.
+      const taggedExhibitorId = company ? company.exhibitorId ?? exhibitorIdFromTags(company.tags) : null;
+      if (company && taggedExhibitorId) {
+        const slug =
+          company.name
+            .toLowerCase()
+            .normalize("NFKD")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "exhibitor";
+        router.push(`/app/companies/${slug}?source=bett&exhibitorId=${encodeURIComponent(taggedExhibitorId)}`);
+        return;
+      }
+
       if (company && isBettExhibitorCompany(company.tags)) {
         try {
           const params = new URLSearchParams();
@@ -1381,6 +1411,22 @@ export function CompaniesSection() {
         }
       }
 
+      // Every other company gets the same profile treatment, at
+      // /app/companies/<slug>?companyId=<id>. Routing rather than flipping
+      // local state means the profile survives a refresh and can be shared.
+      if (company) {
+        const slug =
+          company.name
+            .toLowerCase()
+            .normalize("NFKD")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "company";
+        setSelectedCompanyId(id);
+        setProfileCompanyId(id);
+        router.push(`/app/companies/${slug}?companyId=${encodeURIComponent(id)}`);
+        return;
+      }
+
       setSelectedCompanyId(id);
       setIsDetailView(true);
     },
@@ -1399,6 +1445,29 @@ export function CompaniesSection() {
         <BettExhibitorProfile
           exhibitorId={bettExhibitorId}
           onBack={() => router.push("/app/companies")}
+        />
+      </div>
+    );
+  }
+
+  // An ordinary catalog company, same treatment. The row the table already
+  // holds is handed down so the profile paints without a round trip; a
+  // refresh arrives with no list loaded and the profile fetches by id.
+  if (profileCompanyId) {
+    const known =
+      companies.find((row) => row.id === profileCompanyId) ??
+      savedCompanies.find((row) => row.id === profileCompanyId) ??
+      null;
+    return (
+      <div className="space-y-5 max-w-[1600px] mx-auto pb-10">
+        <CompanyProfile
+          companyId={profileCompanyId}
+          initialCompany={known}
+          onBack={() => {
+            setProfileCompanyId(null);
+            setIsDetailView(false);
+            router.push("/app/companies");
+          }}
         />
       </div>
     );

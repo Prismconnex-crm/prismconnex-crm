@@ -18,6 +18,8 @@
 
 # next.js
 /.next/
+# Isolated Next.js verification builds (NEXT_DIST_DIR).
+/.next-*/
 /out/
 
 # production
