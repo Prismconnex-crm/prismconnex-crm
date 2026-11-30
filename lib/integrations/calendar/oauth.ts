@@ -4,10 +4,14 @@ import type { CalendarErrorCode } from "./errors";
 import {
     calendarScopesFor,
     calendarTokenEndpoint,
+    hasMicrosoftScope,
+    isMicrosoftOAuthCapability,
     isCalendarProvider,
     missingCalendarEnv,
+    microsoftScopesFor,
     oauthAppFor,
     type CalendarProvider,
+    type MicrosoftOAuthCapability,
 } from "./providers";
 
 /**
@@ -20,7 +24,8 @@ import {
 export class CalendarIntegrationError extends Error {
     constructor(
         public readonly code: CalendarErrorCode,
-        detail?: string
+        detail?: string,
+        public readonly retryAfterSeconds?: number
     ) {
         super(detail ? `${code}: ${detail}` : code);
         this.name = "CalendarIntegrationError";
@@ -39,6 +44,14 @@ export type CalendarStatePayload = {
     workspaceId: string;
     redirectUri: string;
     issuedAt: number;
+    /** Missing only on short-lived state cookies created before incremental consent shipped. */
+    capability?: MicrosoftOAuthCapability;
+    requestedScopes?: string;
+};
+
+export type OpenedCalendarStatePayload = CalendarStatePayload & {
+    capability: MicrosoftOAuthCapability;
+    requestedScopes: string;
 };
 
 function envOrThrow(provider: CalendarProvider) {
@@ -67,7 +80,7 @@ export function sealState(payload: CalendarStatePayload, key: string) {
     return encryptSecret(JSON.stringify(payload), key);
 }
 
-export function openState(sealed: string | undefined, key: string): CalendarStatePayload {
+export function openState(sealed: string | undefined, key: string): OpenedCalendarStatePayload {
     if (!sealed) throw new CalendarIntegrationError("invalid_state", "state cookie missing");
 
     let payload: CalendarStatePayload;
@@ -77,13 +90,34 @@ export function openState(sealed: string | undefined, key: string): CalendarStat
         throw new CalendarIntegrationError("invalid_state", "state cookie unreadable");
     }
 
+    if (!payload || typeof payload !== "object") {
+        throw new CalendarIntegrationError("invalid_state", "state payload is malformed");
+    }
+
+    const capability = payload.capability ?? "calendar";
+    if (!isMicrosoftOAuthCapability(capability) || (payload.provider === "google" && capability !== "calendar")) {
+        throw new CalendarIntegrationError("invalid_state", "unsupported authorization capability");
+    }
+
+    const requestedScopes = payload.requestedScopes ??
+        (payload.provider === "google" ? calendarScopesFor("google") : microsoftScopesFor(capability));
+    if (typeof requestedScopes !== "string" || !requestedScopes.trim()) {
+        throw new CalendarIntegrationError("invalid_state", "requested scopes are missing");
+    }
+    if (payload.provider !== "google") {
+        const requiredScope = capability === "calendar" ? "Calendars.ReadWrite" : capability === "mail.read" ? "Mail.Read" : "Mail.Send";
+        if (!hasMicrosoftScope(requestedScopes, requiredScope)) {
+            throw new CalendarIntegrationError("invalid_state", "requested scopes do not match capability");
+        }
+    }
+
     if (
         !isCalendarProvider(payload.provider) ||
         Date.now() - payload.issuedAt > CALENDAR_STATE_MAX_AGE_SECONDS * 1000
     ) {
         throw new CalendarIntegrationError("invalid_state", "state cookie stale");
     }
-    return payload;
+    return { ...payload, capability, requestedScopes };
 }
 
 export type TokenResponse = {
@@ -147,14 +181,14 @@ export async function exchangeCode(params: {
     return json as TokenResponse;
 }
 
-export async function refreshAccessToken(provider: CalendarProvider, refreshToken: string) {
+export async function refreshAccessToken(provider: CalendarProvider, refreshToken: string, grantedScopes?: string) {
     const { clientId, clientSecret } = envOrThrow(provider);
     const { ok, json } = await postToken(provider, {
         grant_type: "refresh_token",
         refresh_token: refreshToken,
         client_id: clientId,
         client_secret: clientSecret,
-        ...(provider === "google" ? {} : { scope: calendarScopesFor(provider) }),
+        ...(provider === "google" ? {} : { scope: grantedScopes?.trim() || calendarScopesFor(provider) }),
     });
 
     if (!ok) {
@@ -170,6 +204,35 @@ export async function refreshAccessToken(provider: CalendarProvider, refreshToke
         );
     }
     return json as TokenResponse;
+}
+
+/** Verifies the Microsoft identity and obtains stable account metadata through Graph. */
+export async function verifyMicrosoftAccount(accessToken: string): Promise<{ accountId: string; accountEmail: string | null }> {
+    let res: Response;
+    try {
+        res = await fetch("https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName", {
+            headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+            cache: "no-store",
+        });
+    } catch (error) {
+        throw new CalendarIntegrationError("provider_api_failed", `Microsoft identity API unreachable: ${String(error)}`);
+    }
+
+    if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        console.error("[calendar] Microsoft identity check failed", { status: res.status, body: text.slice(0, 300) });
+        if (res.status === 401) throw new CalendarIntegrationError("token_expired", "401 from Microsoft identity API");
+        if (res.status === 403) throw new CalendarIntegrationError("permission_denied", "403 from Microsoft identity API");
+        throw new CalendarIntegrationError("provider_api_failed", `Microsoft identity API status ${res.status}`);
+    }
+
+    const body = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        mail?: string | null;
+        userPrincipalName?: string | null;
+    };
+    if (!body.id) throw new CalendarIntegrationError("provider_api_failed", "Microsoft identity response omitted id");
+    return { accountId: body.id, accountEmail: body.mail || body.userPrincipalName || null };
 }
 
 /**

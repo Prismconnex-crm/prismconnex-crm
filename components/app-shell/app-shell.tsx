@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { AppSidebar } from "./app-sidebar";
 import { AppTopbar } from "./app-topbar";
 import { SidebarProvider } from "./sidebar-context";
@@ -26,6 +27,8 @@ export function AppShell({
   user?: AppShellUser;
 }) {
   const [openMobile, setOpenMobile] = useState(false);
+  const pathname = usePathname();
+  const isMailbox = /^\/app\/(gmail|outlook)(\/|$)/.test(pathname);
 
   return (
     <SidebarProvider>
@@ -37,7 +40,7 @@ export function AppShell({
           <AppSidebar open={openMobile} onClose={() => setOpenMobile(false)} />
           <div className="flex min-w-0 flex-1 flex-col h-screen overflow-hidden transition-all duration-300">
             <AppTopbar onMenuClick={() => setOpenMobile(true)} user={user} />
-            <main className="app-gradient flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 relative">
+            <main className={`app-gradient min-h-0 flex-1 p-4 md:p-6 lg:p-8 relative ${isMailbox ? "overflow-y-auto scrollbar-none" : "overflow-y-auto"}`}>
               {children}
             </main>
           </div>

@@ -26,6 +26,9 @@ import { BillingSection } from "./billing-section";
 import { UpgradePlanSection } from "./upgrade-plan-section";
 import { CreditUsageSection } from "./credit-usage-section";
 import { AuditLogSection } from "./audit-log-board";
+import { OutlookMailSection } from "./outlook-mail-section";
+import { GmailMailSection } from "./gmail-mail-section";
+import { CalendarSection } from "@/components/calendar/calendar-section";
 
 function SectionFallback({ title }: { title: string }) {
   return (
@@ -81,7 +84,10 @@ export function AppSectionRouter({ slug }: Props) {
     if (section === "automation") return <AutomationSection />;
     if (section === "analytics") return <AnalyticsSection />;
     if (section === "integrations") return <IntegrationsSection />;
+    if (section === "outlook") return <OutlookMailSection />;
+    if (section === "gmail") return <GmailMailSection />;
     if (section === "meetings") return <MeetingsSection />;
+    if (section === "calendar") return <CalendarSection />;
     if (section === "deliverability") return <DeliverabilitySection />;
     if (section === "team") return <TeamSection />;
     if (section === "settings") return <SettingsSection sub={sub} />;

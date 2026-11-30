@@ -60,6 +60,8 @@ export const ProfileSchema = z.object({
     notifyDeal: z.boolean(),
     notifyTask: z.boolean(),
     notifySystem: z.boolean(),
+    notifyMeeting: z.boolean(),
+    notifyMessage: z.boolean(),
 
     updatedAt: z.date(),
 });
@@ -328,6 +330,8 @@ export const UpdateNotificationsSchema = z.object({
     notifyDeal: z.boolean(),
     notifyTask: z.boolean(),
     notifySystem: z.boolean(),
+    notifyMeeting: z.boolean(),
+    notifyMessage: z.boolean(),
 });
 
 /**

@@ -4,6 +4,7 @@ import type {
     CalendarEventPatch,
     CalendarSummaryDTO,
 } from "@/models/calendar-integration";
+import { randomUUID } from "node:crypto";
 import { CalendarIntegrationError } from "./oauth";
 import type { CalendarProvider } from "./providers";
 
@@ -89,6 +90,8 @@ type GoogleTime = { date?: string; dateTime?: string; timeZone?: string };
 type GoogleEvent = {
     id: string;
     status?: string;
+    colorId?: string;
+    recurringEventId?: string;
     summary?: string;
     description?: string;
     location?: string;
@@ -101,6 +104,25 @@ type GoogleEvent = {
     };
     organizer?: { email?: string };
     attendees?: { email?: string; displayName?: string; responseStatus?: string }[];
+};
+
+/**
+ * Google's fixed event palette (GET /colors → "event"). Static so the grid does
+ * not need an extra API call or scope; an event without colorId uses its
+ * calendar's colour, which the client already has from the calendar list.
+ */
+export const GOOGLE_EVENT_COLORS: Record<string, string> = {
+    "1": "#a4bdfc",
+    "2": "#7ae7bf",
+    "3": "#dbadff",
+    "4": "#ff887c",
+    "5": "#fbd75b",
+    "6": "#ffb878",
+    "7": "#46d6db",
+    "8": "#e1e1e1",
+    "9": "#5484ed",
+    "10": "#51b749",
+    "11": "#dc2127",
 };
 
 function fromGoogleTime(t: GoogleTime | undefined) {
@@ -128,6 +150,9 @@ function fromGoogleEvent(calendarId: string, e: GoogleEvent): CalendarEventDTO {
             e.hangoutLink ??
             e.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === "video")?.uri ??
             null,
+        color: (e.colorId && GOOGLE_EVENT_COLORS[e.colorId]) || null,
+        recurringEventId: e.recurringEventId ?? null,
+        timeZone: e.start?.timeZone ?? null,
     };
 }
 
@@ -143,8 +168,27 @@ export function toGoogleBody(input: CalendarEventPatch) {
     if (input.start !== undefined) body.start = toGoogleTime(input.start, input.timeZone);
     if (input.end !== undefined) body.end = toGoogleTime(input.end, input.timeZone);
     if (input.attendees !== undefined) body.attendees = input.attendees.map((email) => ({ email }));
+    if (input.addMeetLink) {
+        // requestId makes the conference request idempotent if Google sees it twice.
+        body.conferenceData = { createRequest: { requestId: randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } };
+    }
     return body;
 }
+
+/**
+ * Write-side query flags: conferenceDataVersion=1 is required for Google to act
+ * on conferenceData, and sendUpdates=all emails invitations only when the
+ * caller is actually setting attendees (Google's default is to email nobody).
+ */
+function googleWriteUrl(base: string, input: CalendarEventPatch) {
+    const url = new URL(base);
+    if (input.addMeetLink) url.searchParams.set("conferenceDataVersion", "1");
+    if (input.attendees?.length) url.searchParams.set("sendUpdates", "all");
+    return url.toString();
+}
+
+/** Google returns at most 250 events per page. */
+const GOOGLE_PAGE_SIZE = 250;
 
 const googleCalendarPath = (calendarId: string) => `${GOOGLE_BASE}/calendars/${encodeURIComponent(calendarId)}`;
 
@@ -283,14 +327,24 @@ export async function listEvents(
     const { calendarId, from, to, limit } = params;
 
     if (provider === "google") {
-        const url = new URL(`${googleCalendarPath(calendarId)}/events`);
-        url.searchParams.set("timeMin", from);
-        url.searchParams.set("timeMax", to);
-        url.searchParams.set("singleEvents", "true");
-        url.searchParams.set("orderBy", "startTime");
-        url.searchParams.set("maxResults", String(limit));
-        const json = await call<{ items?: GoogleEvent[] }>(provider, accessToken, url.toString());
-        return (json?.items ?? []).filter((e) => e.status !== "cancelled").map((e) => fromGoogleEvent(calendarId, e));
+        const items: GoogleEvent[] = [];
+        let pageToken: string | undefined;
+        do {
+            const url = new URL(`${googleCalendarPath(calendarId)}/events`);
+            url.searchParams.set("timeMin", from);
+            url.searchParams.set("timeMax", to);
+            url.searchParams.set("singleEvents", "true");
+            url.searchParams.set("orderBy", "startTime");
+            url.searchParams.set("maxResults", String(Math.min(GOOGLE_PAGE_SIZE, limit - items.length)));
+            if (pageToken) url.searchParams.set("pageToken", pageToken);
+            const json = await call<{ items?: GoogleEvent[]; nextPageToken?: string }>(provider, accessToken, url.toString());
+            items.push(...(json?.items ?? []));
+            pageToken = json?.nextPageToken;
+        } while (pageToken && items.length < limit);
+        return items
+            .slice(0, limit)
+            .filter((e) => e.status !== "cancelled")
+            .map((e) => fromGoogleEvent(calendarId, e));
     }
 
     const url = new URL(`${graphCalendarPath(calendarId)}/calendarView`);
@@ -312,7 +366,7 @@ export async function createEvent(
     input: CalendarEventInput
 ): Promise<CalendarEventDTO> {
     if (provider === "google") {
-        const created = await call<GoogleEvent>(provider, accessToken, `${googleCalendarPath(calendarId)}/events`, {
+        const created = await call<GoogleEvent>(provider, accessToken, googleWriteUrl(`${googleCalendarPath(calendarId)}/events`, input), {
             method: "POST",
             body: toGoogleBody(input),
         });
@@ -338,7 +392,7 @@ export async function updateEvent(
         const updated = await call<GoogleEvent>(
             provider,
             accessToken,
-            `${googleCalendarPath(calendarId)}/events/${encodeURIComponent(eventId)}`,
+            googleWriteUrl(`${googleCalendarPath(calendarId)}/events/${encodeURIComponent(eventId)}`, patch),
             { method: "PATCH", body: toGoogleBody(patch) }
         );
         return fromGoogleEvent(calendarId, updated!);
@@ -364,4 +418,13 @@ export async function deleteEvent(
             ? `${googleCalendarPath(calendarId)}/events/${encodeURIComponent(eventId)}`
             : `${GRAPH_BASE}/me/events/${encodeURIComponent(eventId)}`;
     await call(provider, accessToken, url, { method: "DELETE" });
+}
+
+export async function getEvent(provider: CalendarProvider, accessToken: string, calendarId: string, eventId: string): Promise<CalendarEventDTO> {
+    if (provider === "google") {
+        const event = await call<GoogleEvent>(provider, accessToken, `${googleCalendarPath(calendarId)}/events/${encodeURIComponent(eventId)}`);
+        return fromGoogleEvent(calendarId, event!);
+    }
+    const event = await call<GraphEvent>(provider, accessToken, `${GRAPH_BASE}/me/events/${encodeURIComponent(eventId)}`, { headers: GRAPH_READ_HEADERS });
+    return fromGraphEvent(calendarId, event!);
 }

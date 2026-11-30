@@ -5,6 +5,8 @@ import { requireSupabaseAccessToken } from "@/lib/supabase/access-token";
 import { ChangePasswordSchema } from "@/models/profile";
 import { AccountSecurityService } from "@/services/account-security.service";
 import { ProfileService } from "@/services/profile.service";
+import { resolveTenant } from "@/lib/auth/tenant";
+import { NotificationService } from "@/services/notification.service";
 
 /**
  * Changes the password.
@@ -34,6 +36,11 @@ export async function POST(request: Request) {
             currentPassword: data.currentPassword,
             newPassword: data.newPassword,
         });
+        const tenant = await resolveTenant();
+        if (tenant) await NotificationService.createSystem(tenant.workspaceId, tenant.userId, {
+            type: "security.password_changed", eventKey: `security:password:${tenant.userId}:${Date.now()}`,
+            title: "Password changed", description: "Your account password was changed.", href: "/app/profile?tab=security",
+        }).catch(() => undefined);
 
         return jsonOk({
             message:

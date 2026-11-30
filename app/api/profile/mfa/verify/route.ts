@@ -7,6 +7,8 @@ import {
     storeSupabaseSession,
 } from "@/lib/supabase/access-token";
 import { AccountSecurityService } from "@/services/account-security.service";
+import { resolveTenant } from "@/lib/auth/tenant";
+import { NotificationService } from "@/services/notification.service";
 
 const BodySchema = z.object({
     factorId: z.string().min(1),
@@ -37,6 +39,11 @@ export async function POST(request: Request) {
         });
 
         storeSupabaseSession(session);
+        const tenant = await resolveTenant();
+        if (tenant) await NotificationService.createSystem(tenant.workspaceId, tenant.userId, {
+            type: "security.mfa_changed", eventKey: `security:mfa:enabled:${tenant.userId}:${Date.now()}`,
+            title: "Two-factor authentication enabled", description: "Two-factor authentication is now enabled for your account.", href: "/app/profile?tab=security",
+        }).catch(() => undefined);
 
         return jsonOk({
             message:

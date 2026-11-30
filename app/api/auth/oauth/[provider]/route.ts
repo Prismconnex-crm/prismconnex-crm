@@ -28,7 +28,13 @@ export async function GET(req: NextRequest, { params }: { params: { provider: st
     // Use the configured public app origin for both success and error
     // redirects. In local dev Next can report 0.0.0.0 as the request origin
     // when the server binds to all interfaces; browsers cannot navigate there.
-    const origin = process.env.APP_URL?.replace(/\/$/, "") || req.nextUrl.origin;
+    // Local development may fall back to port 3001. Keep the round-trip on
+    // the initiating localhost port; production/proxy origins still use APP_URL.
+    const localDevelopment = process.env.NODE_ENV === "development" &&
+        req.nextUrl.hostname === "localhost";
+    const origin = localDevelopment
+        ? req.nextUrl.origin
+        : process.env.APP_URL?.replace(/\/$/, "") || req.nextUrl.origin;
     const signInUrl = new URL("/auth/sign-in", origin);
 
     // Where the sign-in page was asked to return (an exhibitor's details, say): only a path on this site.

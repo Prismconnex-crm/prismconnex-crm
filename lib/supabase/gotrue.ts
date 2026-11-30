@@ -115,16 +115,28 @@ async function request<T>(
 ): Promise<T> {
     const { url, anonKey } = config();
 
-    const res = await fetch(`${url}/auth/v1${path}`, {
-        method: init.method,
-        headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${init.accessToken ?? anonKey}`,
-            "Content-Type": "application/json",
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        cache: "no-store",
-    });
+    let res: Response;
+    try {
+        res = await fetch(`${url}/auth/v1${path}`, {
+            method: init.method,
+            headers: {
+                apikey: anonKey,
+                Authorization: `Bearer ${init.accessToken ?? anonKey}`,
+                "Content-Type": "application/json",
+            },
+            body: init.body === undefined ? undefined : JSON.stringify(init.body),
+            cache: "no-store",
+        });
+    } catch (error) {
+        console.error("[Supabase Auth] request could not reach the service", {
+            endpoint: path,
+            reason: error instanceof Error ? error.message : "Unknown network error",
+        });
+        throw new ApiError(
+            "Authentication is temporarily unavailable. Please try again shortly.",
+            503
+        );
+    }
 
     const text = await res.text();
     const json = text ? (JSON.parse(text) as unknown) : null;

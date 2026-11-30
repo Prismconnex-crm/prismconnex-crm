@@ -12,6 +12,7 @@ import {
     useAutoClearedStatus,
 } from "./profile-ui";
 import type { ProfileView } from "./types";
+import { BrowserNotificationsControl } from "./browser-notifications-control";
 
 /**
  * Notification Settings.
@@ -30,12 +31,14 @@ type ToggleKey =
     | "notifyNewCustomer"
     | "notifyDeal"
     | "notifyTask"
-    | "notifySystem";
+    | "notifySystem"
+    | "notifyMeeting"
+    | "notifyMessage";
 
 const CHANNELS: { key: ToggleKey; label: string; description: string }[] = [
     { key: "notifyEmail", label: "Email", description: "Updates sent to your inbox" },
     { key: "notifySms", label: "SMS", description: "Text messages to your mobile" },
-    { key: "notifyPush", label: "Push", description: "Browser and mobile push alerts" },
+    { key: "notifyPush", label: "Browser notifications", description: "Desktop alerts, including when the CRM is closed" },
 ];
 
 const EVENTS: { key: ToggleKey; label: string; description: string }[] = [
@@ -47,6 +50,8 @@ const EVENTS: { key: ToggleKey; label: string; description: string }[] = [
     },
     { key: "notifyDeal", label: "Deals", description: "Stage changes and closures" },
     { key: "notifyTask", label: "Tasks", description: "Assignments and due dates" },
+    { key: "notifyMeeting", label: "Meetings", description: "Calendar and video meeting changes and reminders" },
+    { key: "notifyMessage", label: "Messages", description: "New notes on leads you own" },
     { key: "notifySystem", label: "System", description: "Security and product announcements" },
 ];
 
@@ -62,6 +67,8 @@ function toFormState(profile: ProfileView): FormState {
         notifyDeal: profile.notifyDeal,
         notifyTask: profile.notifyTask,
         notifySystem: profile.notifySystem,
+        notifyMeeting: profile.notifyMeeting,
+        notifyMessage: profile.notifyMessage,
     };
 }
 
@@ -150,17 +157,10 @@ export function NotificationsCard({
             description="Choose how and when Prismconnex contacts you."
             icon={Bell}
         >
-            {/*
-                Said plainly rather than buried: no delivery pipeline exists in
-                this codebase yet, so these record a preference for when one
-                does. A toggle that silently does nothing is worse than an
-                absent one, and worse still if the user believes it armed an
-                alert they are now relying on.
-            */}
             <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-slate-400">
-                These preferences are saved to your profile. Delivery is not yet wired up in this
-                build — nothing is sent on any channel today.
+                Choose event types and delivery channels. Browser alerts require enabling this device below; email delivery requires the workspace mail configuration.
             </p>
+            <BrowserNotificationsControl />
 
             <div className="grid gap-x-8 sm:grid-cols-2">
                 <fieldset>

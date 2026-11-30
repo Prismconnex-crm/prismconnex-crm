@@ -5,6 +5,8 @@ import {
     calendarRedirectUri,
     isCalendarProvider,
     oauthAppFor,
+    isMicrosoftOAuthCapability,
+    microsoftScopesFor,
 } from "@/lib/integrations/calendar/providers";
 import {
     CALENDAR_STATE_COOKIE,
@@ -34,6 +36,11 @@ export async function GET(req: NextRequest, { params }: { params: { provider: st
     if (!provider) return redirectToIntegrations(req, { error: "unsupported_provider" });
 
     try {
+        const rawCapability = req.nextUrl.searchParams.get("capability") ?? "calendar";
+        const capability = provider === "google" ? "calendar" : rawCapability;
+        if (!isMicrosoftOAuthCapability(capability) || (provider === "google" && rawCapability !== "calendar")) {
+            return redirectToIntegrations(req, { error: "invalid_request", provider });
+        }
         const tenant = await resolveTenant();
         if (!tenant) return redirectToIntegrations(req, { error: "not_signed_in", provider });
 
@@ -41,10 +48,12 @@ export async function GET(req: NextRequest, { params }: { params: { provider: st
         await CalendarIntegrationService.assertStorageReady();
 
         const redirectUri = calendarRedirectUri(oauthAppFor(provider), appOrigin(req));
+        const existing = provider === "google" ? null : await (await import("@/repositories/integration-connection.repository")).IntegrationConnectionRepository.find(tenant.workspaceId, tenant.userId, provider);
+        const requestedScopes = provider === "google" ? undefined : microsoftScopesFor(capability, existing?.scopes ?? "");
         const { verifier, challenge, state } = createPkcePair();
 
         const response = NextResponse.redirect(
-            buildCalendarAuthorizeUrl({ provider, clientId, redirectUri, state, codeChallenge: challenge })
+            buildCalendarAuthorizeUrl({ provider, clientId, redirectUri, state, codeChallenge: challenge, capability, grantedScopes: existing?.scopes })
         );
         response.cookies.set(
             CALENDAR_STATE_COOKIE,
@@ -57,6 +66,8 @@ export async function GET(req: NextRequest, { params }: { params: { provider: st
                     workspaceId: tenant.workspaceId,
                     redirectUri,
                     issuedAt: Date.now(),
+                    capability,
+                    requestedScopes,
                 },
                 encryptionKey
             ),

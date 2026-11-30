@@ -20,6 +20,7 @@ import { prisma } from "@/lib/db/prisma";
 import { TenantContext } from "@/lib/auth/tenant";
 import { authorize, Role } from "@/lib/rbac/authorize";
 import { WebhookService } from "@/services/webhook.service";
+import { NotificationService } from "@/services/notification.service";
 
 type Person = { id: string; name: string | null; email: string } | null;
 
@@ -130,6 +131,7 @@ export class LeadService {
 
         await AuditService.log(this.tenant.workspaceId, this.tenant.userId, "LEAD", lead.id, "CREATE");
         const dto = toLeadDTO(lead);
+        if (ownerId) await this.notify({ recipientId: ownerId, type: "lead.created", eventKey: `lead:${lead.id}:created:${ownerId}`, title: "New lead added", description: dto.fullName, href: `/app/leads?leadId=${encodeURIComponent(lead.id)}` });
         await WebhookService.publish(this.tenant, "lead.created", dto);
         return dto;
     }
@@ -173,6 +175,7 @@ export class LeadService {
                 owner: dto.owner,
                 lead: dto,
             });
+            if (updated.ownerId) await this.notify({ recipientId: updated.ownerId, type: "lead.assigned", eventKey: `lead:${id}:assigned:${updated.ownerId}`, title: "Lead assigned to you", description: dto.fullName, href: `/app/leads?leadId=${encodeURIComponent(id)}` });
         }
         return dto;
     }
@@ -189,7 +192,7 @@ export class LeadService {
     async addNote(id: string, input: LeadNoteInput): Promise<LeadNoteDTO> {
         authorize(this.tenant, Role.SUPPORT);
 
-        await this.load(id);
+        const lead = await this.load(id);
         const note = await LeadRepository.createNote({
             workspaceId: this.tenant.workspaceId,
             leadId: id,
@@ -198,6 +201,7 @@ export class LeadService {
         });
 
         await this.audit(id, "NOTE");
+        if (lead.ownerId && lead.ownerId !== this.tenant.userId) await this.notify({ recipientId: lead.ownerId, type: "message.new", eventKey: `lead:${id}:note:${note.id}`, title: "New lead message", description: `${note.author?.name || note.author?.email || "A teammate"} added a note`, href: `/app/leads?leadId=${encodeURIComponent(id)}` });
         return toNoteDTO(note);
     }
 
@@ -279,5 +283,12 @@ export class LeadService {
 
     private audit(entityId: string, action: string) {
         return AuditService.log(this.tenant.workspaceId, this.tenant.userId, "LEAD", entityId, action);
+    }
+
+    private notify(input: Parameters<typeof NotificationService.create>[1]) {
+        return NotificationService.create(this.tenant, input).catch((error) => {
+            console.warn("[notifications] lead event was not delivered", error instanceof Error ? error.message : "unknown");
+            return null;
+        });
     }
 }
