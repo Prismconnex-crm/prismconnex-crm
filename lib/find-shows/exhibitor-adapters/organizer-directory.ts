@@ -86,8 +86,12 @@ function imageUrl(node: HtmlNode, base: string) {
   return resolveUrl(raw, base);
 }
 
-/** Class names of the element holding a card's company name. */
-const NAME_CLASS = /(?:^|[\s_-])(?:name|title|titre|titolo|company|brand|enseigne|nombre|firmenname)(?:$|[\s_-])/i;
+/**
+ * Class names of the element holding a card's company name. Also a BEM element named just "n" (`lx-c__n`): METALURGIA's
+ * cards print <b class="lx-c__n">2M3D</b> beside the city and booth, and without it the whole card text
+ * ("2M3D Novo Hamburgo, RS Booth D7") became the name.
+ */
+const NAME_CLASS = /(?:^|[\s_-])(?:name|title|titre|titolo|company|brand|enseigne|nombre|firmenname)(?:$|[\s_-])|__n(?:$|\s)/i;
 
 const cleanName = (value: string) =>
   value
