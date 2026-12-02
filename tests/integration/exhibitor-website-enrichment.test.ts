@@ -51,6 +51,49 @@ describe('extracting the website from an official directory profile', () => {
     expect(extractProfileWebsite('<a href="https://www.gastmesse.at/en/">Website</a>', 'https://www.gastmesse.at/x')).toBeNull();
     expect(extractProfileWebsite('<a href="https://aapex2026.mapyourshow.com/8_0/">Website</a>')).toBeNull();
   });
+
+  // Easyfairs stand page (https://www.afbouwvakdagen.nl/exhibitors/accuvlinder-228323/, fetched 2026-12-01),
+  // trimmed: the website is only in the widget state's stand record, never in a link the generic rules see.
+  const EASYFAIRS = (website: string) =>
+    `<script id="custom-widget-loader-js-before">\nwindow.__WIDGET_STATE__ = {"stand":{"containerId":2644,"id":228323,"eventName":"Afbouw Vakdagen 2027","name":"AccuVlinder","instagramUrl":"https://www.instagram.com/accuvlinder/","linkedinUrl":"https://www.linkedin.com/company/accuvlinder-nl","standNumber":"B11","twitterUrl":null,"websiteUrl":${website},"showLeadForm":true,"floorPlan":null}} //# sourceURL=custom-widget-loader-js-before </script><a href="https://register.visitcloud.com/survey/x">Register</a>`;
+
+  it("reads an Easyfairs stand page's own websiteUrl, unescaped, and nothing when it is empty", () => {
+    expect(extractProfileWebsite(EASYFAIRS('"https://www.accuvlinder.nl/"'), 'https://www.afbouwvakdagen.nl/exhibitors/')).toEqual({
+      url: 'https://www.accuvlinder.nl/',
+      extractor: 'easyfairs-widget-state',
+    });
+    expect(extractProfileWebsite(EASYFAIRS('"https:\\/\\/www.acme.ch\\/?a=1\\u0026utm_source=x"'))?.url).toBe('https://www.acme.ch/?a=1');
+    expect(extractProfileWebsite(EASYFAIRS('null'))).toBeNull();
+    expect(extractProfileWebsite(EASYFAIRS('"https://my.easyfairs.com/x"'))).toBeNull();
+  });
+
+  // Australasian Gaming Expo profile (https://austgamingexpo.com/exhibitor/ainsworth/, fetched 2026-12-01),
+  // trimmed to its sponsor icon, website box and e-mail box.
+  const AGE_PROFILE = `<div class="elementor-icon-box-icon"><a href="https://www.consolidated.vip" class="elementor-icon" tabindex="-1"></a></div>
+<a class="eael-wrapper-link-e2eb73c --eael-wrapper-link-tag" href="https://www.agtslots.com/au" target="_blank"></a> <div data-eael-wrapper-link="eael-wrapper-link-e2eb73c" class="elementor-element elementor-widget-icon-box" data-id="e2eb73c"><div class="elementor-widget-container"><div class="elementor-icon-box-wrapper"><div class="elementor-icon-box-icon"><span class="elementor-icon"><svg aria-hidden="true" viewBox="0 0 512 512"><path d="M326.612 185.391c59.747"></path></svg></span></div><div class="elementor-icon-box-content"><h3 class="elementor-icon-box-title"><span>Website</span></h3></div></div></div></div>
+<a class="eael-wrapper-link-508847d --eael-wrapper-link-tag" href="mailto:sales@agtslots.com"></a> <div data-eael-wrapper-link="eael-wrapper-link-508847d" class="elementor-element"><span>sales@agtslots.com</span></div>`;
+
+  // METALURGIA profile (https://www.metalurgia.com.br/en/expositor/62681-abinfer/, fetched 2026-12-02), trimmed to
+  // its buttons and the footer's organiser and agency links, which must never be taken.
+  const METALURGIA_PROFILE = `<a class="bt bt--glass" href="#fale">Send a message<span class="bt__ar" aria-hidden="true"></span></a>
+      <a class="bt bt--glass" href="https://abinfer.org.br/" target="_blank" rel="noopener nofollow">Company website<span class="bt__ar" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none"><path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+      <p>· <a href="https://www.messebrasil.com.br" target="_blank" rel="noopener">Messe Brasil</a>. All rights reserved · <span class="ft__cr">Site by <a href="https://www.hypearts.com.br" target="_blank" rel="noopener">Hypearts Estúdio Criativo</a></span></p>`;
+
+  it('reads a "Company website" button followed by an empty icon, not the footer links', () => {
+    expect(extractProfileWebsite(METALURGIA_PROFILE, 'https://www.metalurgia.com.br/en/exhibitor-list/')).toEqual({
+      url: 'https://abinfer.org.br/',
+      extractor: 'labelled-website-link',
+    });
+    expect(extractProfileWebsite(METALURGIA_PROFILE.replace(/<a class="bt bt--glass" href="https:\/\/abinfer[^\n]+\n/, ''))).toBeNull();
+  });
+
+  it('reads the Elementor box labelled Website, not a sponsor banner or another box', () => {
+    expect(extractProfileWebsite(AGE_PROFILE, 'https://austgamingexpo.com/exhibitors-2027/')).toEqual({
+      url: 'https://www.agtslots.com/au',
+      extractor: 'elementor-wrapper-link',
+    });
+    expect(extractProfileWebsite(AGE_PROFILE.replace('<span>Website</span>', '<span>Our sponsor</span>'))).toBeNull();
+  });
 });
 
 describe('directory host rules', () => {

@@ -90,7 +90,7 @@ const NOT_A_COMPANY_SITE = [
   'pinterest.com', 'xing.com', 'vimeo.com', 'wa.me', 'whatsapp.com', 't.me', 'bit.ly', 'linktr.ee', 'goo.gl',
   'google.com', 'maps.app.goo.gl', 'apple.com', 'microsoft.com',
   'mapyourshow.com', 'asp.events', 'bettshow.com', 'hyve.group', 'gastmesse.at', 'mzs.at', 'tly.at', 'typekit.net',
-  'swapcard.com', 'expocad.com', 'a2zinc.net', 'rxglobal.com',
+  'swapcard.com', 'expocad.com', 'a2zinc.net', 'rxglobal.com', 'easyfairs.com', 'visitcloud.com',
 ];
 
 function hostOf(url: string) {
@@ -149,10 +149,50 @@ export const PROFILE_EXTRACTORS: ProfileExtractor[] = [
     },
   },
   {
+    // Easyfairs stand pages (Afbouw Vakdagen, AQUA Suisse, Solids …): the stand record the page's widget loads,
+    // `window.__WIDGET_STATE__ = {"stand":{…,"websiteUrl":"https://…"}}` — the exhibitor's own field. Only the
+    // first websiteUrl after the state's start is read, and only inside that script, so no other record's
+    // address can be taken. Read as a JSON string, so "\/" and "&" escapes come out as the URL.
+    id: 'easyfairs-widget-state',
+    extract: (html) => {
+      const start = html.indexOf('window.__WIDGET_STATE__');
+      if (start < 0) return null;
+      const end = html.indexOf('</script>', start);
+      const state = html.slice(start, end < 0 ? undefined : end);
+      if (!/^window\.__WIDGET_STATE__\s*=\s*\{\s*"stand"\s*:/.test(state)) return null;
+      const literal = state.match(/"websiteUrl"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
+      if (!literal) return null;
+      try {
+        return JSON.parse(literal) as string;
+      } catch {
+        return null;
+      }
+    },
+  },
+  {
+    // Elementor "wrapper link" boxes (Australasian Gaming Expo profiles): an empty
+    // <a class="eael-wrapper-link-<id>" href="…"> makes the box marked data-eael-wrapper-link="eael-wrapper-link-<id>"
+    // clickable. Taken only when that box's own label, icons removed, starts with "Website" — the profile's
+    // other boxes (e-mail, phone, LinkedIn) and sponsor banners never qualify.
+    id: 'elementor-wrapper-link',
+    extract: (html) => {
+      for (const match of Array.from(html.matchAll(/<a class="(eael-wrapper-link-[\w-]+)[^"]*"\s+href="(https?:[^"]+)"/gi))) {
+        const marker = html.indexOf(`data-eael-wrapper-link="${match[1]}"`);
+        if (marker < 0) continue;
+        const box = html.slice(html.indexOf('>', marker) + 1, marker + 4000).replace(/<svg[\s\S]*?<\/svg>/gi, '');
+        const label = box.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (/^(?:Website|Webseite|Homepage)\b/i.test(label)) return match[2];
+      }
+      return null;
+    },
+  },
+  {
     // Any directory: a link whose own text says it is the website, or one directly after a "Website" label.
+    // The text may be followed by an icon element holding nothing but an <svg> (METALURGIA: "Company website<span
+    // class="bt__ar"><svg>…</svg></span>").
     id: 'labelled-website-link',
     extract: (html) =>
-      html.match(/<a[^>]+href="(https?:[^"]+)"[^>]*>\s*(?:Visit (?:our )?website|Website|Webseite|Homepage|Zur Website)\s*<\/a>/i)?.[1] ??
+      html.match(/<a[^>]+href="(https?:[^"]+)"[^>]*>\s*(?:Visit (?:our )?website|Company website|Website|Webseite|Homepage|Zur Website)\s*(?:<(span|i)\b[^>]*>\s*(?:<svg\b[\s\S]*?<\/svg>\s*)?<\/\2>\s*)?<\/a>/i)?.[1] ??
       html.match(/>\s*(?:Website|Webseite|Homepage|Internet)\s*:?\s*<\/(?:h\d|dt|span|strong|label|th|div)>\s*(?:<[^a][^>]*>\s*){0,3}<a[^>]+href="(https?:[^"]+)"/i)?.[1] ??
       null,
   },
