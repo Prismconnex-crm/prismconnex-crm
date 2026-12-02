@@ -75,6 +75,8 @@ function toDTO(row: ProfileRow): ProfileDTO {
         notifyDeal: row.notifyDeal,
         notifyTask: row.notifyTask,
         notifySystem: row.notifySystem,
+        notifyMeeting: row.notifyMeeting,
+        notifyMessage: row.notifyMessage,
 
         updatedAt: row.updatedAt,
     };

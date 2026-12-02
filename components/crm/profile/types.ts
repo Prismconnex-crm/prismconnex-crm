@@ -61,6 +61,8 @@ export type ProfileView = {
     notifyDeal: boolean;
     notifyTask: boolean;
     notifySystem: boolean;
+    notifyMeeting: boolean;
+    notifyMessage: boolean;
 
     updatedAt: string;
 };

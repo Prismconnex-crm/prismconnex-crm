@@ -15,6 +15,13 @@ import {
   Sparkles,
   User,
   Settings,
+  UserPlus,
+  MessageSquareText,
+  ListTodo,
+  CalendarClock,
+  ShieldAlert,
+  Trash2,
+  CheckCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -25,6 +32,27 @@ import type { SignOutScope } from "./sign-out-dialog";
 import { signOutAndRedirect } from "@/lib/auth/sign-out-client";
 import { AVATAR_CHANGED_EVENT, type AvatarChangedDetail } from "@/lib/profile-events";
 import type { AppShellUser } from "./app-shell";
+import { useNotifications } from "@/hooks/use-notifications";
+
+function relativeTime(date: Date) {
+  let value = Math.round((date.getTime() - Date.now()) / 1000);
+  const units: [number, Intl.RelativeTimeFormatUnit][] = [[60, "second"], [60, "minute"], [24, "hour"], [7, "day"], [4.35, "week"], [12, "month"], [Number.POSITIVE_INFINITY, "year"]];
+  const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  for (const [threshold, unit] of units) {
+    if (Math.abs(value) < threshold) return formatter.format(Math.round(value), unit);
+    value /= threshold;
+  }
+  return "just now";
+}
+
+function notificationIcon(type: string) {
+  if (type.startsWith("lead.")) return UserPlus;
+  if (type.startsWith("message.")) return MessageSquareText;
+  if (type.startsWith("task.")) return ListTodo;
+  if (type.startsWith("meeting.")) return CalendarClock;
+  if (type.startsWith("security.")) return ShieldAlert;
+  return Bell;
+}
 
 /** Initials for the avatar, e.g. "Ada Byron Lovelace" -> "AL". */
 function initialsOf(name: string | null, email: string | null) {
@@ -51,6 +79,8 @@ export function AppTopbar({
   const [searchValue, setSearchValue] = useState("");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationFeed = useNotifications();
   const [viewerOpen, setViewerOpen] = useState(false);
 
   // Falls back to the email local-part, then a neutral label, so the topbar
@@ -206,13 +236,54 @@ export function AppTopbar({
 
         {/* Notifications */}
         <div className="relative mx-1">
-          <button type="button" className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-slate-200 transition-colors">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={notificationsOpen}
+            aria-controls="topbar-notifications"
+            onClick={() => setNotificationsOpen((open) => !open)}
+            className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-slate-200 transition-colors"
+            aria-label={`Notifications${notificationFeed.feed.unreadCount ? `, ${notificationFeed.feed.unreadCount} unread` : ""}`}
+          >
             <Bell className="size-4.5" />
+            {notificationFeed.feed.unreadCount > 0 && <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold leading-4 text-white" aria-hidden="true">{notificationFeed.feed.unreadCount > 99 ? "99+" : notificationFeed.feed.unreadCount}</span>}
           </button>
-          <span className="absolute right-1.5 top-1.5 flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent/75" />
-            <span className="relative inline-flex size-2 rounded-full bg-accent" />
-          </span>
+          {notificationsOpen && (
+            <>
+              <button
+                type="button"
+                aria-label="Close notifications"
+                onClick={() => setNotificationsOpen(false)}
+                className="fixed inset-0 z-40 cursor-default"
+              />
+              <section
+                id="topbar-notifications"
+                role="dialog"
+                aria-label="Notifications"
+                className="absolute right-0 top-11 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-white/[0.08] dark:bg-[#0E1321]"
+              >
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-white/[0.08]">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Notifications</h2>
+                  <div className="flex items-center gap-3">
+                    {notificationFeed.feed.unreadCount > 0 && <button type="button" onClick={() => void notificationFeed.markAllRead()} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300"><CheckCheck className="size-3.5" />Mark all read</button>}
+                    <button type="button" onClick={() => void notificationFeed.refresh()} className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">Refresh</button>
+                  </div>
+                </div>
+                {notificationFeed.error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{notificationFeed.error}</p>}
+                {notificationFeed.loading ? <div className="space-y-3 py-6" aria-label="Loading notifications"><div className="h-4 animate-pulse rounded bg-slate-100 dark:bg-white/[0.06]" /><div className="h-4 w-3/4 animate-pulse rounded bg-slate-100 dark:bg-white/[0.06]" /></div> : notificationFeed.feed.notifications.length === 0 ? <div className="py-7 text-center"><Bell className="mx-auto mb-2 size-5 text-slate-400 dark:text-slate-500" aria-hidden="true" /><p className="text-sm font-medium text-slate-700 dark:text-slate-200">No notifications yet</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">New CRM activity will appear here.</p></div> : <ul className="mt-2 max-h-[min(65vh,28rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-white/[0.06]">{notificationFeed.feed.notifications.map((item) => { const Icon = notificationIcon(item.type); return <li key={item.id} className={`flex items-start gap-2 rounded-lg px-2 py-2.5 ${item.readAt ? "" : "bg-indigo-50/70 dark:bg-indigo-500/[0.06]"}`}><button type="button" onClick={() => { if (!item.readAt) void notificationFeed.markRead(item.id); setNotificationsOpen(false); if (item.href?.startsWith("/") && !item.href.startsWith("//")) router.push(item.href); }} className="flex min-w-0 flex-1 items-start gap-2.5 text-left"><span className="mt-0.5 rounded-lg bg-white p-2 text-indigo-600 shadow-sm dark:bg-[#141A2D] dark:text-indigo-300"><Icon className="size-4" aria-hidden="true" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{item.title}</span>{item.description && <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{item.description}</span>}<span className="mt-1 block text-[10px] text-slate-400 dark:text-slate-500" title={new Date(item.createdAt).toLocaleString()}>{relativeTime(new Date(item.createdAt))}</span></span></button><button type="button" onClick={() => void notificationFeed.deleteNotification(item.id)} aria-label="Delete notification" title="Delete" className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-rose-600 dark:hover:bg-white/[0.08]"><Trash2 className="size-3.5" /></button></li>; })}</ul>}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen(false);
+                    router.push("/app/settings/notifications");
+                  }}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.04]"
+                >
+                  Notification settings
+                </button>
+              </section>
+            </>
+          )}
         </div>
 
         {/* ThemeToggle is kept from custom component but enclosed visually */}

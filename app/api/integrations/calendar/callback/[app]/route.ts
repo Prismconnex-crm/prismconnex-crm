@@ -85,6 +85,8 @@ export async function GET(req: NextRequest, { params }: { params: { app: string 
             code,
             verifier: statePayload.verifier,
             redirectUri: statePayload.redirectUri,
+            capability: statePayload.capability,
+            requestedScopes: statePayload.requestedScopes,
         });
 
         return finish(redirectToIntegrations(req, { connected: provider }));

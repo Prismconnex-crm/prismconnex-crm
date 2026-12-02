@@ -10,6 +10,7 @@ export function jsonError(error: unknown) {
     console.error('[API Error]:', error);
 
     if (error instanceof ApiError) {
+        const retryAfter = (error.details as { retryAfterSeconds?: number } | undefined)?.retryAfterSeconds;
         return NextResponse.json(
             {
                 error: {
@@ -18,7 +19,7 @@ export function jsonError(error: unknown) {
                     details: error.details,
                 },
             },
-            { status: error.statusCode }
+            { status: error.statusCode, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined }
         );
     }
 

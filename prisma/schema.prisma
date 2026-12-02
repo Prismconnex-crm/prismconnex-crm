@@ -28,6 +28,9 @@ model User {
   leadNotes   LeadNote[]
   integrationConnections IntegrationConnection[]
   webhookEndpoints WebhookEndpoint[] @relation("WebhookCreator")
+  receivedNotifications Notification[] @relation("NotificationRecipient")
+  authoredNotifications Notification[] @relation("NotificationActor")
+  pushSubscriptions PushSubscription[]
 }
 
 /// Profile data for a Supabase Auth user. Credentials are NEVER stored here —
@@ -126,6 +129,8 @@ model Profile {
   notifyDeal        Boolean @default(true) @map("notify_deal")
   notifyTask        Boolean @default(true) @map("notify_task")
   notifySystem      Boolean @default(true) @map("notify_system")
+  notifyMeeting     Boolean @default(true) @map("notify_meeting")
+  notifyMessage     Boolean @default(true) @map("notify_message")
 
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -142,6 +147,7 @@ model Workspace {
   memberships Membership[]
   settings    WorkspaceSettings?
   events      Event[]
+  calendarEvents WorkspaceCalendarEvent[]
   companies   Company[]
   contacts    Contact[]
   leads       Lead[]
@@ -161,6 +167,21 @@ model Workspace {
   integrationConnections IntegrationConnection[]
   webhookEndpoints WebhookEndpoint[]
   webhookDeliveries WebhookDelivery[]
+  notifications Notification[]
+  pushSubscriptions PushSubscription[]
+}
+
+model WorkspaceCalendarEvent {
+  id          String @id
+  workspaceId String
+  data        Json
+  startAt     DateTime
+  endAt       DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, startAt])
 }
 
 model Membership {
@@ -437,6 +458,40 @@ model EventExhibitor {
   @@index([eventSlug, nameKey])
 }
 
+// People imported from an external provider (Prospeo first) for one exhibitor,
+// shown on that exhibitor's People tab. One row per person per exhibitor per
+// source: (exhibitorId, source, externalId) is unique, so re-running an import
+// updates rather than duplicates. Emails/mobiles are stored only when the
+// provider actually revealed them; their *Status columns keep what the provider
+// said (e.g. VERIFIED / UNAVAILABLE) so "not revealed" and "none" stay distinct.
+model ExhibitorContact {
+  id                 String   @id @default(cuid())
+  exhibitorId        String // -> EventExhibitor.id
+  source             String // e.g. "prospeo"
+  externalId         String? // provider's person id (Prospeo person_id)
+  linkedinKey        String? // normalised LinkedIn /in/<slug>, fallback match key
+  fullName           String
+  personLinkedInUrl  String?
+  companyName        String?
+  companyLinkedInUrl String?
+  jobTitle           String?
+  email              String?
+  emailStatus        String?
+  mobile             String?
+  mobileStatus       String?
+  country            String?
+  city               String?
+  seniority          String?
+  industry           String?
+  companySize        Int?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([exhibitorId, source, externalId])
+  @@index([exhibitorId])
+  @@index([exhibitorId, linkedinKey])
+}
+
 // Employee/contact records for a DiscoveryCompany, shown in the People page's
 // employee-detail card. Doubles as the enrichment cache: rows can be entered
 // manually (verified first-party data) or written once by a provider lookup so
@@ -671,6 +726,7 @@ model IntegrationConnection {
   userId          String
   category        String    // calendar
   provider        String    // google | microsoft365 | outlook
+  accountId       String?
   accountEmail    String?
   scopes          String
   accessTokenEnc  String
@@ -679,6 +735,8 @@ model IntegrationConnection {
   status          String    @default("connected")
   lastError       String?
   lastCheckedAt   DateTime?
+  lastMailSyncAt  DateTime?
+  lastCalendarSyncAt DateTime?
   connectedAt     DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -692,6 +750,71 @@ model IntegrationConnection {
 /// Workspace-owned outbound webhook subscriptions. Secrets are AES-GCM
 /// encrypted with INTEGRATIONS_ENCRYPTION_KEY and are only returned once when
 /// the endpoint is created or its signing secret is rotated.
+/// Durable, recipient-scoped in-app notification history. Event keys make
+/// producers and scheduled jobs idempotent.
+model Notification {
+  id          String    @id @default(cuid())
+  workspaceId String
+  recipientId String
+  actorId     String?
+  type        String
+  eventKey    String
+  title       String
+  description String?
+  href        String?
+  readAt      DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace  Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  recipient  User                    @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor      User?                   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  deliveries NotificationDelivery[]
+
+  @@unique([workspaceId, recipientId, eventKey], map: "notification_recipient_event_key")
+  @@index([workspaceId, recipientId, deletedAt, createdAt], map: "notification_recipient_history_idx")
+  @@index([workspaceId, recipientId, readAt, deletedAt], map: "notification_recipient_unread_idx")
+}
+
+/// Per-channel delivery queue. Failures retain in-app history and can be
+/// retried by the protected dispatcher.
+model NotificationDelivery {
+  id             String    @id @default(cuid())
+  notificationId String
+  channel        String
+  status         String    @default("pending")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel], map: "notification_delivery_channel_key")
+  @@index([status, nextAttemptAt], map: "notification_delivery_retry_idx")
+}
+
+/// Browser Push subscriptions are server-only. Subscription key material is
+/// encrypted with INTEGRATIONS_ENCRYPTION_KEY before it is stored.
+model PushSubscription {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  endpoint    String    @unique
+  p256dhEnc   String
+  authEnc     String
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId], map: "push_subscription_owner_idx")
+}
+
 model WebhookEndpoint {
   id              String   @id @default(cuid())
   workspaceId     String

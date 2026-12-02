@@ -24,17 +24,20 @@ export type ExhibitorTabConfig = {
   expectedCount: number | null;
 };
 
+/**
+ * Every event's exhibitors are Companies-page companies too (scripts/exhibitors/import-to-companies.ts), and the
+ * profile reads its show from the catalog, so by default a card opens that profile exactly as BETT's does.
+ */
 export const DEFAULT_EXHIBITOR_TAB_CONFIG: ExhibitorTabConfig = {
-  cardClick: 'details-drawer',
+  cardClick: 'company-profile',
   inAppViewer: false,
   expectedCount: null,
 };
 
 /** Overrides by event slug. Keys must be exact catalog slugs; another edition of a show gets the defaults. */
 const EXHIBITOR_TAB_OVERRIDES: Record<string, Partial<ExhibitorTabConfig>> = {
-  // BETT's exhibitors were also imported as companies (scripts/import-bett-exhibitors-to-companies.mjs), so
-  // a card opens that richer profile. 316 is the total BETT publishes for this edition.
-  'bett-show-london-2027-01-20': { cardClick: 'company-profile', expectedCount: 316 },
+  // 316 is the exhibitor total BETT publishes for this edition.
+  'bett-show-london-2027-01-20': { expectedCount: 316 },
   // AAPEX profiles live on Map Your Show; they open inside Prismconnex (see lib/exhibitors/website-viewer.ts).
   'aapex-las-vegas-nv-2026-11-03': { inAppViewer: true },
 };
