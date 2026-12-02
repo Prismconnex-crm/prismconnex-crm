@@ -41,6 +41,7 @@ export type ExhibitorPlatform =
   | 'dmg-portal'
   | 'dmg-marketing-manual'
   | 'eyeled'
+  | 'corussoft'
   | 'smallworldlabs'
   | 'informa'
   | 'brand-card-catalogue'
