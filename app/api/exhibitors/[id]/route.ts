@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getSessionPayload } from "@/lib/auth/session";
+import { usesContactsTable } from "@/lib/exhibitors/exhibitor-contacts";
 
 export const dynamic = "force-dynamic";
 
@@ -115,7 +116,19 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       }
     }
 
+    // The matched company's stored contacts (CompanyContact.companyId -> DiscoveryCompany.id), read only for
+    // the profiles that show the contacts table (lib/exhibitors/exhibitor-contacts.ts: 4Matrix and AB Studios
+    // at BETT 2027, by exact row id and event). Every other exhibitor's response is unchanged: contacts is [].
+    const contacts = company && usesContactsTable(exhibitor)
+      ? await prisma.companyContact.findMany({
+          where: { companyId: company.id },
+          select: { id: true, fullName: true, jobTitle: true, email: true, phone: true, location: true, linkedinUrl: true },
+          orderBy: { fullName: "asc" },
+        })
+      : [];
+
     return NextResponse.json({
+      contacts,
       exhibitor: {
         id: exhibitor.id,
         eventSlug: exhibitor.eventSlug,

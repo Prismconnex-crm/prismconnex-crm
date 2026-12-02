@@ -13,10 +13,19 @@ import {
   Mail,
   MapPin,
   Phone,
+  Send,
   Sparkles,
   User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  CONTACT_COLUMNS,
+  buildContactRows,
+  usesContactsTable,
+  type ContactRow,
+  type MessageAction as MessageActionState,
+  type StoredContact,
+} from "@/lib/exhibitors/exhibitor-contacts";
 
 /**
  * Company profile for a BETT exhibitor.
@@ -93,6 +102,8 @@ type ProfileResponse = {
   exhibitor: ExhibitorProfile;
   company: CompanyMatch | null;
   matchedBy: "domain" | "name" | null;
+  /** Stored company contacts — sent only for the contacts-table profiles (4Matrix, AB Studios at BETT 2027); empty or absent for all others. */
+  contacts?: StoredContact[];
 };
 
 const TABS = ["Overview", "People", "Events", "Deals", "Activity"] as const;
@@ -234,6 +245,136 @@ function Field({ label, value, title }: { label: string; value: string; title?: 
   );
 }
 
+/**
+ * Message envelope beside a contact's LinkedIn icon (contacts table only). Active — LinkedIn blue, opens the
+ * contact's own verified message link in a new tab — only for state 'available'
+ * (lib/exhibitors/exhibitor-contacts.ts: LINKEDIN_MESSAGE_LINKS). Otherwise greyed out with no link, never the
+ * profile page as a stand-in. Focusable either way, with a tooltip on hover and keyboard focus.
+ */
+function MessageAction({ action, name }: { action: MessageActionState; name: string }) {
+  const shared =
+    "group relative inline-flex size-8 items-center justify-center rounded-[8px] border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400";
+  // The tooltip always reads "InMail"; a disabled envelope adds why underneath, so it never looks usable.
+  const reason =
+    action.state === "available"
+      ? null
+      : action.state === "premium-required"
+        ? "LinkedIn Premium (InMail) required — direct message not available"
+        : "LinkedIn message link not yet verified";
+  const tooltip = (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-[6px] bg-slate-900 px-2 py-1 text-center text-[10px] font-semibold text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-[#0B1220] dark:ring-1 dark:ring-[#22304A]"
+    >
+      InMail
+      {reason ? <span className="block text-[9px] font-medium text-slate-300 dark:text-slate-400">{reason}</span> : null}
+    </span>
+  );
+  // Lucide "send": the outlined paper plane pointing up-right, as on LinkedIn's Message button.
+  const icon = <Send className="size-4" strokeWidth={2} aria-hidden="true" />;
+
+  if (action.state !== "available") {
+    return (
+      <span
+        tabIndex={0}
+        role="button"
+        aria-disabled="true"
+        aria-label={`InMail ${name} — not available: ${reason}`}
+        className={cn(
+          shared,
+          "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 dark:border-[#22304A] dark:bg-[#0B1220] dark:text-slate-500"
+        )}
+      >
+        {icon}
+        {tooltip}
+      </span>
+    );
+  }
+
+  return (
+    <a
+      href={action.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`InMail ${name} on LinkedIn`}
+      className={cn(shared, "border-slate-200 bg-white hover:border-indigo-300 dark:border-[#22304A] dark:bg-[#0B1220]")}
+      style={{ color: LINKEDIN_BLUE }}
+    >
+      {icon}
+      {tooltip}
+    </a>
+  );
+}
+
+/**
+ * All of a company's contacts as one horizontal table — used ONLY on the 4Matrix and AB Studios (BETT 2027) profiles
+ * (see usesContactsTable). Columns in the agreed order (CONTACT_COLUMNS); LinkedIn columns are icons that open
+ * the stored URL in a new tab; an empty field stays an empty cell. Other exhibitors keep the single-contact card.
+ */
+function ContactsTable({ rows }: { rows: ContactRow[] }) {
+  const cell = "whitespace-nowrap px-3 py-2.5 align-middle";
+  return (
+    <div className="overflow-x-auto rounded-[10px] border border-slate-200 dark:border-[#22304A]">
+      <table className="w-full min-w-[900px] text-left text-[12px]">
+        <thead className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:border-[#22304A] dark:bg-[#0B1220] dark:text-slate-400">
+          <tr>
+            {CONTACT_COLUMNS.map((column) => (
+              <th key={column} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-[#22304A] dark:text-slate-200">
+          {rows.map((row) => (
+            <tr key={row.key} className="hover:bg-slate-50/70 dark:hover:bg-[#0B1220]/60">
+              <td className={cn(cell, "font-semibold text-slate-900 dark:text-white")}>{row.fullName}</td>
+              <td className={cell}>
+                <div className="flex items-center gap-1.5">
+                  {/* LinkedIn always holds the first slot: with no profile it is an empty spacer of the same size,
+                      so the message icon sits second on every row instead of sliding into LinkedIn's place. */}
+                  {row.contactLinkedInUrl ? (
+                    <LinkedInAction url={row.contactLinkedInUrl} label={`${row.fullName} on LinkedIn`} />
+                  ) : (
+                    <span aria-hidden="true" className="inline-block size-8 shrink-0" />
+                  )}
+                  <MessageAction action={row.message} name={row.fullName} />
+                </div>
+              </td>
+              <td className={cell}>{row.company}</td>
+              <td className={cell}>
+                {row.companyLinkedInUrl ? (
+                  <LinkedInAction url={row.companyLinkedInUrl} label={`${row.company} on LinkedIn`} brand />
+                ) : null}
+              </td>
+              {/* The one column allowed to wrap: a long title ("Content & Quality Assurance Specialist") would
+                  otherwise widen the table past the panel and clip Country off the right edge. */}
+              <td className="px-3 py-2.5 align-middle">
+                <div className="min-w-[150px] max-w-[220px]">{row.jobTitle}</div>
+              </td>
+              <td className={cell}>
+                {row.email ? (
+                  <a href={`mailto:${row.email}`} className="hover:text-indigo-600 hover:underline dark:hover:text-indigo-300">
+                    {row.email}
+                  </a>
+                ) : null}
+              </td>
+              <td className={cell}>
+                {row.mobile ? (
+                  <a href={`tel:${row.mobile.replace(/\s+/g, "")}`} className="hover:text-indigo-600 dark:hover:text-indigo-300">
+                    {row.mobile}
+                  </a>
+                ) : null}
+              </td>
+              <td className={cell}>{row.country}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function BettExhibitorProfile({
   exhibitorId,
   onBack,
@@ -305,6 +446,9 @@ export function BettExhibitorProfile({
   const { exhibitor, company } = data;
   const domain = prettyDomain(exhibitor.website);
   const contactName = [exhibitor.firstName, exhibitor.lastName].filter(Boolean).join(" ");
+  // The contacts table is for the listed rows alone (4Matrix, AB Studios at BETT 2027); null everywhere else, so the card renders.
+  const tableRows = usesContactsTable(exhibitor) ? buildContactRows(exhibitor, data.contacts ?? []) : [];
+  const contactsTableRows = tableRows.length ? tableRows : null;
   // The show's own country is the only location the directory publishes; the
   // matched company's headquarters is richer (city + country) when present.
   const hq = company?.headquarters?.trim() || exhibitor.country?.trim() || null;
@@ -572,7 +716,13 @@ export function BettExhibitorProfile({
             </div>
           ) : null}
 
-          {activeTab === "People" ? (
+          {/* 4Matrix and AB Studios (BETT 2027) only — exact row id and event: every contact as a table. */}
+          {activeTab === "People" && contactsTableRows ? (
+            <ContactsTable rows={contactsTableRows} />
+          ) : null}
+
+          {/* Every other exhibitor: the original single-contact card, unchanged. */}
+          {activeTab === "People" && !contactsTableRows ? (
             contactName || exhibitor.designation || exhibitor.email ? (
               <Panel>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
