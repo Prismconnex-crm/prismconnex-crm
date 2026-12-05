@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, Loader2, Mail, RefreshCw, Search, Send } from "lucide-react";
 import type { OutlookMessageDTO, OutlookMessagePageDTO, OutlookMessageSummaryDTO } from "@/models/outlook-integration";
 import type { CalendarEventDTO } from "@/models/calendar-integration";
@@ -10,6 +11,12 @@ type Status = { configured: boolean; connections: { provider: string; accountEma
 const card = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/[0.08] dark:bg-[#0B1220]";
 
 export function OutlookMailSection() {
+  const requestedProvider = useSearchParams().get("provider");
+  // Account navigation must not carry a draft or message ID into another mailbox.
+  return <OutlookMailbox key={requestedProvider ?? "default"} requestedProvider={requestedProvider} />;
+}
+
+function OutlookMailbox({ requestedProvider }: { requestedProvider: string | null }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [folder, setFolder] = useState<"inbox" | "sent">("inbox");
   const [search, setSearch] = useState("");
@@ -26,7 +33,8 @@ export function OutlookMailSection() {
   const [events, setEvents] = useState<CalendarEventDTO[]>([]);
   const [eventTitle, setEventTitle] = useState("");
   const [eventStart, setEventStart] = useState("");
-  const connection = status?.connections.find((item) => item.status === "connected") ?? status?.connections[0];
+  const connection = status?.connections.find((item) => item.status === "connected" && item.provider === requestedProvider)
+    ?? status?.connections.find((item) => item.status === "connected") ?? status?.connections[0];
   const provider = connection?.provider === "microsoft365" ? "microsoft365" : "outlook";
   const hasRead = Boolean(connection && /(^|\s)(https:\/\/graph\.microsoft\.com\/)?Mail\.Read(\s|$)/i.test(connection.scopes));
   const hasSend = Boolean(connection && /(^|\s)(https:\/\/graph\.microsoft\.com\/)?Mail\.Send(\s|$)/i.test(connection.scopes));
