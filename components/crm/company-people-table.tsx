@@ -1,7 +1,11 @@
 "use client";
 
-import { Send } from "lucide-react";
-import type { CompanyContact } from "@/lib/companies/company-contacts";
+import Link from "next/link";
+import { ArrowRight, Send } from "lucide-react";
+import type { CompanyContactView } from "@/lib/companies/company-contacts";
+import { RevealableEmail, RevealQuotaBadge } from "@/components/contact-reveal/revealable-email";
+import { useContactReveal } from "@/components/contact-reveal/reveal-provider";
+import type { ProtectedEmail } from "@/models/contact-reveal";
 
 /**
  * People tab table for a company with an imported contact list
@@ -137,17 +141,45 @@ function MessageButton({ url, name }: { url: string | null; name: string }) {
   );
 }
 
+/** The revealed address, from the response or from a reveal made on this page. */
+function useRevealedAddress(email: ProtectedEmail | null): string | null {
+  const ctx = useContactReveal();
+  if (!email) return null;
+  if (email.state === "revealed") return email.email;
+  return email.token ? ctx?.revealed[email.token] ?? null : null;
+}
+
+/** Paper-plane for a contact whose message link is their email: live only once revealed. */
+function ContactMessageButton({ contact }: { contact: CompanyContactView }) {
+  const address = useRevealedAddress(contact.email);
+  const url = contact.messagingUrl ?? (contact.mailtoMessaging && address ? `mailto:${address}` : null);
+  return <MessageButton url={url} name={contact.fullName} />;
+}
+
 const CELL = "whitespace-nowrap px-4 text-[13px] font-medium text-slate-700 dark:text-slate-200";
 
 export function CompanyPeopleTable({
   contacts,
   alwaysShowIcons = false,
+  limit,
+  viewMoreHref,
 }: {
-  contacts: CompanyContact[];
+  contacts: CompanyContactView[];
   /** Keep both contact icons on rows without a LinkedIn URL (inert) instead of "-". */
   alwaysShowIcons?: boolean;
+  /** Show at most this many rows; with `viewMoreHref`, a "View more" link covers the rest. */
+  limit?: number;
+  viewMoreHref?: string;
 }) {
+  const visible = limit !== undefined && limit >= 0 ? contacts.slice(0, limit) : contacts;
+  const hasMore = visible.length < contacts.length;
   return (
+    <div className="space-y-2">
+    {visible.some((contact) => contact.email?.state === "masked") ? (
+      <div className="flex justify-end">
+        <RevealQuotaBadge />
+      </div>
+    ) : null}
     <div className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm dark:border-[#22304A] dark:bg-[#111B2E]">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1200px] text-left">
@@ -165,9 +197,9 @@ export function CompanyPeopleTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-[#1A2740]">
-            {contacts.map((contact, index) => (
+            {visible.map((contact, index) => (
               <tr
-                key={`${contact.fullName}-${contact.email ?? ""}-${index}`}
+                key={`${contact.fullName}-${index}`}
                 className="h-[63px] transition-colors hover:bg-slate-50 dark:hover:bg-[#16233A]"
               >
                 <td className="whitespace-nowrap px-4 text-[13px] font-bold text-slate-900 dark:text-white">
@@ -181,7 +213,7 @@ export function CompanyPeopleTable({
                       ) : (
                         <LinkedInUnavailable name={contact.fullName} />
                       )}
-                      <MessageButton url={contact.messagingUrl ?? null} name={contact.fullName} />
+                      <ContactMessageButton contact={contact} />
                     </div>
                   ) : (
                     <Empty />
@@ -204,9 +236,7 @@ export function CompanyPeopleTable({
                 </td>
                 <td className={CELL}>
                   {contact.email ? (
-                    <a href={`mailto:${contact.email}`} className="hover:text-indigo-600 dark:hover:text-indigo-300">
-                      {contact.email}
-                    </a>
+                    <RevealableEmail value={contact.email} />
                   ) : (
                     <Unrevealed status={contact.emailStatus} kind="email" />
                   )}
@@ -229,6 +259,18 @@ export function CompanyPeopleTable({
           </tbody>
         </table>
       </div>
+      {hasMore && viewMoreHref ? (
+        <div className="flex justify-center border-t border-slate-200 bg-slate-50/60 px-4 py-3 dark:border-[#22304A] dark:bg-[#0B1220]/60">
+          <Link
+            href={viewMoreHref}
+            className="inline-flex items-center gap-1.5 rounded-[9px] bg-indigo-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
+          >
+            View more ({contacts.length} total)
+            <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      ) : null}
+    </div>
     </div>
   );
 }

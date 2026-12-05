@@ -175,6 +175,17 @@ export type CompanyContact = {
   mobileStatus?: string | null;
 };
 
+/**
+ * A CompanyContact as it crosses the wire: `email` passed through
+ * ContactRevealService.protector, and any `mailto:` messagingUrl dropped (it
+ * would carry the address) — the client rebuilds it once the email is revealed.
+ */
+export type CompanyContactView = Omit<CompanyContact, "email"> & {
+  email: import("@/models/contact-reveal").ProtectedEmail | null;
+  /** The paper-plane should become a mailto: once the email is revealed. */
+  mailtoMessaging?: boolean;
+};
+
 type ContactFile = { domain: string; source: string; contacts: CompanyContact[] };
 
 const CONTACT_FILES: Record<string, ContactFile> = {

@@ -30,7 +30,8 @@ export type Exhibitor = {
   firstName?: string | null;
   lastName?: string | null;
   designation?: string | null;
-  email?: string | null;
+  /** Masked until the workspace reveals it — see models/contact-reveal.ts. */
+  email?: import('@/models/contact-reveal').ProtectedEmail | null;
   personLinkedInUrl?: string | null;
 };
 

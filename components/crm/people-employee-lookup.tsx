@@ -18,6 +18,8 @@ import {
     Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { RevealableEmail, RevealQuotaBadge } from "@/components/contact-reveal/revealable-email";
+import type { ProtectedEmail } from "@/models/contact-reveal";
 
 // Placeholder filter rail definition — mirrors the Companies-page accordion rail.
 // Wiring these to a real people API is a later task; the UI contract exists now.
@@ -94,7 +96,8 @@ const PAGE_SIZE = 50;
 type Employee = {
     name: string;
     title: string;
-    email: string;
+    /** Masked until revealed — see models/contact-reveal.ts. */
+    email: ProtectedEmail | null;
     phone: string;
     location: string;
     linkedin: string;
@@ -583,6 +586,7 @@ export function PeopleEmployeeLookup() {
                                                 <p className="text-[12px] text-slate-500 dark:text-slate-400">
                                                     Employee details
                                                 </p>
+                                                <RevealQuotaBadge className="mt-1" />
                                             </div>
                                         </div>
                                         <button
@@ -613,10 +617,10 @@ export function PeopleEmployeeLookup() {
                                             <tbody className="divide-y divide-slate-100 dark:divide-[#1A2740]">
                                                 {(employees.length > 0
                                                     ? employees
-                                                    : [{ name: "", title: "", email: "", phone: "", location: "", linkedin: "" } as Employee]
+                                                    : [{ name: "", title: "", email: null, phone: "", location: "", linkedin: "" } as Employee]
                                                 ).map((employee, index) => (
                                                     <tr
-                                                        key={`${employee.email || employee.name || "placeholder"}-${index}`}
+                                                        key={`${employee.name || "placeholder"}-${index}`}
                                                         className="transition-colors hover:bg-slate-50 dark:hover:bg-[#16233A]"
                                                     >
                                                         <td className="px-4 py-3">
@@ -634,7 +638,7 @@ export function PeopleEmployeeLookup() {
                                                             {employee.title || "—"}
                                                         </td>
                                                         <td className="whitespace-nowrap px-4 py-3 text-slate-700 dark:text-slate-200">
-                                                            {employee.email || "—"}
+                                                            {employee.email ? <RevealableEmail value={employee.email} /> : "—"}
                                                         </td>
                                                         <td className="whitespace-nowrap px-4 py-3 text-slate-700 dark:text-slate-200">
                                                             {employee.phone || "—"}

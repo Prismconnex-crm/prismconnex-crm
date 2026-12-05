@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AppSidebar } from "./app-sidebar";
 import { AppTopbar } from "./app-topbar";
 import { SidebarProvider } from "./sidebar-context";
 import { AssistantConversationProvider } from "@/components/assistant/assistant-provider";
+import { ContactRevealProvider } from "@/components/contact-reveal/reveal-provider";
+import { CopilotWidget } from "@/components/ai-copilot/copilot-widget";
 
 /** Identity shown in the topbar, resolved server-side by app/(app)/app/layout.tsx. */
 export type AppShellUser = {
@@ -36,6 +38,8 @@ export function AppShell({
           navigation within its segment, so the conversation survives a
           handoff from Companies to Events without serialization. */}
       <AssistantConversationProvider>
+        {/* Masked contact emails: reveal quota + upgrade modal, shared by every page. */}
+        <ContactRevealProvider>
         <div className="flex h-screen w-full overflow-hidden bg-background">
           <AppSidebar open={openMobile} onClose={() => setOpenMobile(false)} />
           <div className="flex min-w-0 flex-1 flex-col h-screen overflow-hidden transition-all duration-300">
@@ -45,6 +49,12 @@ export function AppShell({
             </main>
           </div>
         </div>
+        {/* Prism AI Copilot — floating, on every /app page. Suspense because it
+            reads useSearchParams (page context for "this company"). */}
+        <Suspense fallback={null}>
+          <CopilotWidget />
+        </Suspense>
+        </ContactRevealProvider>
       </AssistantConversationProvider>
     </SidebarProvider>
   );

@@ -3,6 +3,9 @@ import { prisma } from "@/lib/db/prisma";
 import { getSessionPayload } from "@/lib/auth/session";
 import { isEventSlug, readReturnedExhibitor } from "@/lib/exhibitors/crm-return";
 import { toExhibitorItem } from "@/lib/exhibitors/exhibitor-item";
+import { revealViewer } from "@/lib/contact-reveal/viewer";
+import { ContactRevealService } from "@/services/contact-reveal.service";
+import type { EventExhibitor } from "@prisma/client";
 import { exhibitorNameKey } from "../../../../scripts/lib/exhibitor-name-key.mjs";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +27,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Sign in to view exhibitors." }, { status: 401 });
     }
 
+    // Contact email masked per viewer (ContactRevealService).
+    const item = async (row: EventExhibitor) =>
+      toExhibitorItem(row, await ContactRevealService.protector(await revealViewer(), [row.email]));
+
     const { searchParams } = new URL(request.url);
     const eventSlug = searchParams.get("eventSlug")?.trim() ?? "";
     const wanted = readReturnedExhibitor(searchParams.toString());
@@ -33,20 +40,20 @@ export async function GET(request: Request) {
 
     if (wanted.profileUrl) {
       const row = await prisma.eventExhibitor.findFirst({ where: { eventSlug, sourceDetailUrl: wanted.profileUrl } });
-      if (row) return NextResponse.json({ exhibitor: toExhibitorItem(row), matchedBy: "profile" });
+      if (row) return NextResponse.json({ exhibitor: await item(row), matchedBy: "profile" });
     }
 
     if (wanted.name) {
       const nameKey = exhibitorNameKey(wanted.name);
       if (nameKey) {
         const rows = await prisma.eventExhibitor.findMany({ where: { eventSlug, nameKey }, take: 2 });
-        if (rows.length === 1) return NextResponse.json({ exhibitor: toExhibitorItem(rows[0]), matchedBy: "name" });
+        if (rows.length === 1) return NextResponse.json({ exhibitor: await item(rows[0]), matchedBy: "name" });
       }
       const rows = await prisma.eventExhibitor.findMany({
         where: { eventSlug, companyName: { equals: wanted.name, mode: "insensitive" } },
         take: 2,
       });
-      if (rows.length === 1) return NextResponse.json({ exhibitor: toExhibitorItem(rows[0]), matchedBy: "name" });
+      if (rows.length === 1) return NextResponse.json({ exhibitor: await item(rows[0]), matchedBy: "name" });
     }
 
     return NextResponse.json({ exhibitor: null, matchedBy: null });

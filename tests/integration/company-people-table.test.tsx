@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CompanyPeopleTable } from "@/components/crm/company-people-table";
-import type { CompanyContact } from "@/lib/companies/company-contacts";
+import type { CompanyContactView } from "@/lib/companies/company-contacts";
+import { COMPANY_PEOPLE_PREVIEW, companyPeopleHref, readCompanyPeopleFilter } from "@/lib/people/company-people-link";
 
-const base: CompanyContact = {
+const base: CompanyContactView = {
   fullName: "",
   company: "Acme",
   jobTitle: "Engineer",
@@ -41,7 +42,7 @@ describe("company people table icons", () => {
           {
             ...base,
             fullName: "Revealed Person",
-            email: "revealed@acme.com",
+            email: { state: "revealed", email: "revealed@acme.com" },
             personLinkedInUrl: "https://www.linkedin.com/in/revealed-person",
           },
           { ...base, fullName: "Hidden Person" },
@@ -77,4 +78,111 @@ describe("company people table icons", () => {
     expect(cells[6]).not.toContain("Not revealed"); // Mobile Number
     expect(cells[6]).toContain("-");
   });
+
+  it("renders a masked email with a Reveal button and never the address itself", () => {
+    const html = renderToStaticMarkup(
+      <CompanyPeopleTable
+        contacts={[
+          {
+            ...base,
+            fullName: "Masked Person",
+            email: { state: "masked", masked: "i******@4matrix.com", token: "r1.opaque" },
+            mailtoMessaging: true,
+          },
+        ]}
+      />
+    );
+    const cells = Array.from(html.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g), (m) => m[1]);
+    expect(cells[5]).toContain("i******@4matrix.com");
+    expect(cells[5]).toContain("Reveal");
+    expect(html).not.toContain("mailto:");
+  });
+
+  it("renders a revealed email as a mailto link with a copy button, and arms the mailto paper-plane", () => {
+    const html = renderToStaticMarkup(
+      <CompanyPeopleTable
+        alwaysShowIcons
+        contacts={[
+          {
+            ...base,
+            fullName: "Open Person",
+            email: { state: "revealed", email: "indrani@4matrix.com" },
+            mailtoMessaging: true,
+          },
+        ]}
+      />
+    );
+    expect(html).toContain('href="mailto:indrani@4matrix.com"');
+    expect(html).toContain("Copy indrani@4matrix.com");
+    expect(html).toContain('aria-label="Email Open Person"');
+  });
+
+  it("never renders a dead Reveal button — not without a token, not without the provider", () => {
+    const html = renderToStaticMarkup(
+      <CompanyPeopleTable
+        contacts={[
+          { ...base, fullName: "Stale Row", email: { state: "masked", masked: "s******@acme.com", token: null } },
+          { ...base, fullName: "With Token", email: { state: "masked", masked: "w******@acme.com", token: "r1.x" } },
+        ]}
+      />
+    );
+    const reveals = Array.from(html.matchAll(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Reveal<\/button>/g), (m) => m[0]);
+    expect(reveals).toHaveLength(2);
+    for (const button of reveals) expect(button).not.toMatch(/\sdisabled(=|\s|>)/);
+    expect(html).toContain("Reload to reveal this email");
+    expect(html).not.toMatch(/workspace/i);
+  });
+
+  const many = (n: number): CompanyContactView[] =>
+    Array.from({ length: n }, (_, i) => ({
+      ...base,
+      fullName: `Person ${i + 1}`,
+      email: { state: "masked" as const, masked: `p******@acme.com`, token: `r1.t${i}` },
+    }));
+  const rowCount = (html: string) => (html.match(/<tr class="h-\[63px\]/g) ?? []).length;
+
+  it("shows the first 5 contacts and a 'View more (N total)' link to the filtered People page", () => {
+    const href = companyPeopleHref("ex_1", "Aresline");
+    const html = renderToStaticMarkup(
+      <CompanyPeopleTable contacts={many(25)} limit={COMPANY_PEOPLE_PREVIEW} viewMoreHref={href} />
+    );
+    expect(rowCount(html)).toBe(5);
+    expect(html).toContain("Person 5");
+    expect(html).not.toContain("Person 6");
+    expect(html).toContain("View more (25 total)");
+    expect(html).toContain(`href="${href.replace(/&/g, "&amp;")}"`);
+  });
+
+  it("has no View more link at 5 contacts or fewer", () => {
+    for (const n of [1, 5]) {
+      const html = renderToStaticMarkup(
+        <CompanyPeopleTable contacts={many(n)} limit={COMPANY_PEOPLE_PREVIEW} viewMoreHref="/app/people?exhibitorId=x" />
+      );
+      expect(rowCount(html)).toBe(n);
+      expect(html).not.toContain("View more");
+    }
+  });
+
+  it("shows every contact when no limit is given (the filtered People page)", () => {
+    const html = renderToStaticMarkup(<CompanyPeopleTable contacts={many(25)} />);
+    expect(rowCount(html)).toBe(25);
+    expect(html).not.toContain("View more");
+  });
 });
+
+describe("company people link", () => {
+  it("round-trips the exhibitor id and display name, without using the discovery 'company' filter", () => {
+    const href = companyPeopleHref("ex 1/2", "Aresline & Co");
+    expect(href.startsWith("/app/people?")).toBe(true);
+    const params = new URLSearchParams(href.split("?")[1]);
+    expect(params.has("company")).toBe(false);
+    expect(readCompanyPeopleFilter(params)).toEqual({ exhibitorId: "ex 1/2", companyName: "Aresline & Co" });
+  });
+
+  it("ignores a missing or oversized id", () => {
+    expect(readCompanyPeopleFilter(new URLSearchParams("company=Aresline"))).toBeNull();
+    expect(readCompanyPeopleFilter(new URLSearchParams(`exhibitorId=${"x".repeat(101)}`))).toBeNull();
+    expect(readCompanyPeopleFilter(null)).toBeNull();
+  });
+});
+

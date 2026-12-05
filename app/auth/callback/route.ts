@@ -131,8 +131,8 @@ export async function GET(req: NextRequest) {
             workspaceId,
         });
 
-        // A returning user goes straight to the app; a first-time OAuth user
-        // still needs a workspace, so send them through onboarding.
+        // resolveOnboardingState attached or created the default workspace, so
+        // first-time OAuth users go straight to the app like returning ones.
         // A page that sent the visitor to sign in (an exhibitor's details) gets them back — once onboarded.
         const destination = onboarded ? returnToOf(req) ?? "/app/dashboard" : "/onboarding";
 

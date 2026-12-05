@@ -163,6 +163,7 @@ model Workspace {
   savedCompanies SavedCompany[]
   credit         WorkspaceCredit?
   creditUsage    CreditUsageEntry[]
+  unlockedContacts UnlockedContact[]
   referrals      Referral[]
   integrationConnections IntegrationConnection[]
   webhookEndpoints WebhookEndpoint[]
@@ -232,10 +233,38 @@ model WorkspaceCredit {
   allowance   Int      @default(1000)
   periodStart DateTime @default(now())
   periodEnd   DateTime
+  /// Lifetime count of free contact-email reveals spent (see
+  /// services/contact-reveal.service.ts). Never reset by a period roll: the
+  /// free allowance is FREE_REVEAL_LIMIT per workspace, ever. Incremented only
+  /// by a guarded UPDATE (`... WHERE "freeRevealsUsed" < limit`), so two
+  /// concurrent reveals cannot both spend the last one.
+  freeRevealsUsed Int  @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// A contact email a workspace has unlocked. Keyed by the address itself
+/// rather than a contact row id, because the same person reaches the UI from
+/// several sources (show directory, imported lists, Prospeo, ContactOut) that
+/// share no id — paying once must unlock that address everywhere it appears.
+///
+/// Only a SHA-256 of the normalised address is stored; the address itself
+/// stays in its source table. RLS is on with no policy and anon/authenticated
+/// hold no grants, so it is reachable only through the server (Prisma).
+model UnlockedContact {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// CRM User.id that spent the reveal.
+  userId      String?
+  /// sha256(lower(trim(email))), hex.
+  emailHash   String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, emailHash])
 }
 
 /// One metered operation. Append-only.

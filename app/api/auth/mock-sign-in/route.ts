@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { signLocalSession } from "@/lib/auth";
+import { resolveOnboardingState } from "@/lib/auth/tenant";
 
 /**
  * Development-only shortcut: mints a session for any email with no password.
@@ -18,10 +19,15 @@ export async function POST(request: Request) {
   const body = (await request.json()) as { email?: string };
   const email = body.email || "owner@prismconnex.demo";
 
+  // Same as every real sign-in: attach (or create) the user's default
+  // workspace, so the demo session gets the free tier — 10 email reveals —
+  // instead of a workspace-less dead end.
+  const { workspaceId } = await resolveOnboardingState({ supabaseUserId: null, email });
+
   const token = await signLocalSession({
     sub: "demo-user",
     email,
-    workspaceId: "demo-workspace",
+    workspaceId,
   });
 
   const response = NextResponse.json({ ok: true });
@@ -32,7 +38,7 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 60 * 60 * 8,
   });
-  response.cookies.set("pcx_onboarded", "false", { path: "/", maxAge: 60 * 60 * 8 });
+  response.cookies.set("pcx_onboarded", "true", { path: "/", maxAge: 60 * 60 * 8 });
 
   return response;
 }

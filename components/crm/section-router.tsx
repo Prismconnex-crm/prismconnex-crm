@@ -3,6 +3,9 @@
 import { useMemo, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { CompanyPeopleView } from "@/components/people/company-people-view";
+import { readCompanyPeopleFilter } from "@/lib/people/company-people-link";
 import type { WorkspacePreferences } from "@/types";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -58,6 +61,18 @@ interface Props {
   slug?: string[];
 }
 
+/**
+ * /app/people, or one company's people when a company People tab's "View more"
+ * linked here with ?exhibitorId= (lib/people/company-people-link.ts). A separate
+ * component so the URL read re-renders on navigation, and so the explorer's own
+ * URL syncing never sees — or strips — the company parameter.
+ */
+function PeopleRoute() {
+  const filter = readCompanyPeopleFilter(useSearchParams());
+  if (filter) return <CompanyPeopleView key={filter.exhibitorId} exhibitorId={filter.exhibitorId} companyName={filter.companyName} />;
+  return <PeopleSection />;
+}
+
 export function AppSectionRouter({ slug }: Props) {
   const section = slug?.[0] || "dashboard";
   const sub = slug?.[1];
@@ -77,7 +92,7 @@ export function AppSectionRouter({ slug }: Props) {
     if (section === "events") return <EventsSection eventId={sub} preferences={preferences} />;
     if (section === "target-events") return <EventsSection eventId={sub} preferences={preferences} mode="target" />;
     if (section === "companies") return <CompaniesSection />;
-    if (section === "people") return <PeopleSection />;
+    if (section === "people") return <PeopleRoute />;
     if (section === "leads") return <LeadsSection />;
     if (section === "deals") return <DealsSection />;
     if (section === "sequences") return <SequenceSection />;

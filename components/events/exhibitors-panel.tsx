@@ -25,6 +25,7 @@ import { exhibitorCardAction, exhibitorOfficialWebsite } from "@/lib/exhibitors/
 import { CRM_EXHIBITOR_PARAMS, readReturnedExhibitor, withoutReturnedExhibitor } from "@/lib/exhibitors/crm-return";
 import type { FindShowEvent } from "@/types/find-shows";
 import type { Exhibitor } from "@/types/exhibitors";
+import { RevealableEmail } from "@/components/contact-reveal/revealable-email";
 
 /**
  * The Exhibitors tab: every event renders the same paginated card grid
@@ -228,7 +229,7 @@ function ExhibitorDetailPanel({
 
     const website = exhibitor ? exhibitorOfficialWebsite(exhibitor) : null;
     const action = exhibitor ? exhibitorCardAction(exhibitor) : null;
-    const groups: { title: string; rows: { label: string; value: string | null | undefined; href?: string | null; icon: typeof Globe2; blankWhenMissing?: boolean }[] }[] = exhibitor
+    const groups: { title: string; rows: { label: string; value: string | null | undefined; href?: string | null; icon: typeof Globe2; blankWhenMissing?: boolean; node?: React.ReactNode }[] }[] = exhibitor
         ? [
               {
                   title: 'Company',
@@ -246,7 +247,7 @@ function ExhibitorDetailPanel({
                   rows: [
                       { label: 'Contact person', value: [exhibitor.firstName, exhibitor.lastName].filter(Boolean).join(' ') || null, icon: Users },
                       { label: 'Job title', value: exhibitor.designation, icon: Briefcase },
-                      { label: 'Contact email', value: exhibitor.email, href: exhibitor.email ? `mailto:${exhibitor.email}` : null, icon: Mail },
+                      { label: 'Contact email', value: null, node: exhibitor.email ? <RevealableEmail value={exhibitor.email} linkClassName="text-indigo-600 dark:text-indigo-300" /> : null, icon: Mail },
                       { label: 'Person LinkedIn', value: exhibitor.personLinkedInUrl?.replace(/^https?:\/\/([a-z]{2}\.)?(www\.)?linkedin\.com\//, 'linkedin.com/'), href: exhibitor.personLinkedInUrl, icon: Linkedin },
                       { label: 'Show directory listing', value: exhibitor.profileUrl ? 'Open on the show site' : null, href: exhibitor.profileUrl, icon: ExternalLink },
                   ],
@@ -381,7 +382,9 @@ function ExhibitorDetailPanel({
                                                     <span>{row.label}</span>
                                                 </dt>
                                                 <dd className="min-w-0 text-[12.5px] font-bold leading-snug text-slate-900 dark:text-white">
-                                                    {row.value ? (
+                                                    {row.node ? (
+                                                        row.node
+                                                    ) : row.value ? (
                                                         row.href ? (
                                                             <a
                                                                 href={row.href}

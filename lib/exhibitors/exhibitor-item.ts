@@ -1,10 +1,14 @@
 import type { EventExhibitor } from "@prisma/client";
+import type { ProtectEmail } from "@/models/contact-reveal";
 
 /**
  * One EventExhibitor row as the CRM Exhibitors tab reads it (types/exhibitors.ts). Shared by /api/exhibitors
  * and /api/exhibitors/resolve so a card and an exhibitor opened after sign-in carry the same fields.
+ *
+ * `email` is never the raw address: it goes through `protect` (ContactRevealService.protector), so a
+ * free-tier viewer gets a masked form plus a reveal token until the workspace unlocks it.
  */
-export function toExhibitorItem(row: EventExhibitor) {
+export function toExhibitorItem(row: EventExhibitor, protect: ProtectEmail) {
   return {
     id: row.id,
     name: row.companyName,
@@ -23,7 +27,7 @@ export function toExhibitorItem(row: EventExhibitor) {
     firstName: row.firstName,
     lastName: row.lastName,
     designation: row.designation,
-    email: row.email,
+    email: protect(row.email),
     personLinkedInUrl: row.personLinkedInUrl,
   };
 }

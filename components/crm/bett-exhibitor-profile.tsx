@@ -17,7 +17,10 @@ import {
   User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { CompanyContact } from "@/lib/companies/company-contacts";
+import type { CompanyContactView } from "@/lib/companies/company-contacts";
+import { RevealableEmail } from "@/components/contact-reveal/revealable-email";
+import { COMPANY_PEOPLE_PREVIEW, companyPeopleHref } from "@/lib/people/company-people-link";
+import type { ProtectedEmail } from "@/models/contact-reveal";
 import { CompanyPeopleTable } from "@/components/crm/company-people-table";
 import { ProspeoImportPanel } from "@/components/crm/prospeo-import-panel";
 
@@ -64,7 +67,7 @@ type ExhibitorProfile = {
   website: string | null;
   country: string | null;
   phone: string | null;
-  email: string | null;
+  email: ProtectedEmail | null;
   firstName: string | null;
   lastName: string | null;
   designation: string | null;
@@ -106,7 +109,7 @@ type ProfileResponse = {
   event?: EventSummary;
   exhibitor: ExhibitorProfile;
   /** Imported contact list (People table); null keeps the directory contact card. */
-  contacts?: CompanyContact[] | null;
+  contacts?: CompanyContactView[] | null;
   /** Show the LinkedIn + paper-plane pair on every row, inert where no URL exists. */
   contactIconsAlways?: boolean;
   /** Prospeo pilot: show the fetch/review/import panel on the People tab. */
@@ -618,7 +621,12 @@ export function BettExhibitorProfile({
 
           {activeTab === "People" ? (
             data.contacts && data.contacts.length > 0 ? (
-              <CompanyPeopleTable contacts={data.contacts} alwaysShowIcons={data.contactIconsAlways} />
+              <CompanyPeopleTable
+                contacts={data.contacts}
+                alwaysShowIcons={data.contactIconsAlways}
+                limit={COMPANY_PEOPLE_PREVIEW}
+                viewMoreHref={companyPeopleHref(exhibitor.id, exhibitor.name)}
+              />
             ) : contactName || exhibitor.designation || exhibitor.email ? (
               <Panel>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -635,13 +643,10 @@ export function BettExhibitorProfile({
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
                         {exhibitor.email ? (
-                          <a
-                            href={`mailto:${exhibitor.email}`}
-                            className="inline-flex items-center gap-1.5 text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300"
-                          >
+                          <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                             <Mail className="size-3.5 text-slate-400" />
-                            {exhibitor.email}
-                          </a>
+                            <RevealableEmail value={exhibitor.email} />
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-slate-500">
                             <Mail className="size-3.5" />
