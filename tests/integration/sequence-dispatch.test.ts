@@ -1,0 +1,101 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({
+  claim: vi.fn(),
+  ownerTenant: vi.fn(),
+  markSending: vi.fn(),
+  finish: vi.fn(),
+  sender: vi.fn(),
+  send: vi.fn(),
+  reply: vi.fn(),
+}));
+vi.mock('@/repositories/sequence.repository', () => ({ SequenceRepository: mocks }));
+vi.mock('@/services/sequence.service', () => ({
+  SequenceService: mocks,
+  sequenceDispatcherEnabled: () => true,
+}));
+vi.mock('@/services/gmail-integration.service', () => ({
+  GmailIntegrationService: { hasIncomingSince: mocks.reply },
+}));
+vi.mock('@/services/outlook-integration.service', () => ({
+  OutlookIntegrationService: { hasIncomingSince: mocks.reply },
+}));
+vi.mock('@/services/notification.service', () => ({
+  NotificationService: { createSystem: vi.fn().mockResolvedValue(null) },
+}));
+import { SequenceDispatchService } from '@/services/sequence-dispatch.service';
+const claim = {
+  sequence: {
+    id: 's',
+    workspaceId: 'w',
+    config: {
+      ownerId: 'u',
+      provider: 'gmail',
+      senderEmail: 'owner@example.com',
+      connectionId: 'c',
+      eventName: 'Expo',
+      steps: [{ subject: 'Hello', body: 'Hi {{firstName}}', waitDays: 0 }],
+    },
+  },
+  recipient: {
+    id: 'r',
+    stepIndex: 0,
+    startedAt: '2026-12-01T00:00:00Z',
+    data: { email: 'ana@example.com', firstName: 'Ana', companyName: '' },
+  },
+  attemptId: 'a',
+  tries: 1,
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.claim.mockResolvedValueOnce(claim).mockResolvedValue(null);
+  mocks.ownerTenant.mockResolvedValue({
+    workspaceId: 'w',
+    userId: 'u',
+    email: 'owner@example.com',
+    role: 'SALES_REP',
+  });
+  mocks.sender.mockResolvedValue({ id: 'c', accountEmail: 'owner@example.com' });
+  mocks.reply.mockResolvedValue(false);
+  mocks.markSending.mockResolvedValue(true);
+});
+describe('durable sequence dispatch', () => {
+  it('stops on incoming mail without sending', async () => {
+    mocks.reply.mockResolvedValue(true);
+    await SequenceDispatchService.dispatch();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.finish).toHaveBeenCalledWith(claim, 'replied', expect.any(String));
+  });
+  it('defers when reply lookup fails', async () => {
+    mocks.reply.mockRejectedValue(new Error('offline'));
+    await SequenceDispatchService.dispatch();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.finish).toHaveBeenCalledWith(claim, 'retry', expect.any(String));
+  });
+  it('records uncertain send failures for review instead of retrying', async () => {
+    mocks.send.mockRejectedValue(new Error('timeout'));
+    await SequenceDispatchService.dispatch();
+    expect(mocks.finish).toHaveBeenCalledWith(claim, 'review', expect.any(String));
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+  });
+  it('checks pause and suppression again immediately before sending', async () => {
+    mocks.markSending.mockResolvedValue(false);
+    await SequenceDispatchService.dispatch();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it('rejects a mailbox changed after launch', async () => {
+    mocks.sender.mockResolvedValue({ id: 'c', accountEmail: 'different@example.com' });
+    await SequenceDispatchService.dispatch();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.finish).toHaveBeenCalledWith(claim, 'review', expect.any(String));
+  });
+  it('rechecks owner membership and permissions', async () => {
+    mocks.ownerTenant.mockResolvedValue(null);
+    await SequenceDispatchService.dispatch();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it('records provider acceptance after a successful send', async () => {
+    mocks.send.mockResolvedValue({ id: 'mail' });
+    await SequenceDispatchService.dispatch();
+    expect(mocks.finish).toHaveBeenCalledWith(claim, 'accepted', expect.any(String));
+  });
+});

@@ -1,611 +1,859 @@
-"use client";
+'use client';
 
-import React, { useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, Image as ImageIcon, Code2, Eye, Search, Type, AlignLeft, AlignCenter, Bold, Italic, Link2, List, ListOrdered, Sparkles, Languages, Info, Megaphone, X, Mail } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Switch } from "@/components/ui/switch";
+import { useCallback, useEffect, useState } from 'react';
+import { Copy, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import type {
+  RecipientSnapshot,
+  SenderOption,
+  SequenceDetail,
+  SequenceDraft,
+  SequenceRecord,
+} from '@/models/sequence';
 
-function LayoutField({ label, value, onChange, required = false, type = "text" }: { label: string, value: string, onChange: (v: string) => void, required?: boolean, type?: string }) {
-    return (
-        <div className="relative border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 rounded flex flex-col px-3 py-1.5 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
-            <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                {label} {required && <span className="text-red-500">*</span>}
-            </span>
-            <input 
-                type={type}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                className="bg-transparent border-none outline-none text-[13px] font-medium text-slate-900 dark:text-white p-0 h-6"
-            />
-        </div>
-    );
+type Index = {
+  sequences: SequenceRecord[];
+  senders: SenderOption[];
+  userId: string;
+  role: string;
+  dispatcherEnabled: boolean;
+};
+type Preview = { recipient: RecipientSnapshot; steps: { subject: string; body: string }[] }[];
+const tabs = ['Overview', 'Steps', 'Recipients', 'Activity', 'Settings'] as const;
+const names = { gmail: 'Gmail', outlook: 'Outlook Mail', microsoft365: 'Microsoft 365' };
+const panel =
+  'rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#22304A] dark:bg-[#111B2E]';
+const input =
+  'w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-[#334155] disabled:opacity-60';
+const button =
+  'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#334155] dark:hover:bg-slate-800';
+const primary = `${button} border-transparent bg-indigo-600 text-white hover:bg-indigo-700 dark:hover:bg-indigo-700`;
+function blank(): SequenceDraft {
+  return {
+    name: 'Untitled sequence',
+    provider: 'gmail',
+    eventName: '',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    startHour: 9,
+    endHour: 17,
+    weekdays: [1, 2, 3, 4, 5],
+    dailyLimit: 20,
+    steps: [
+      {
+        waitDays: 0,
+        subject: 'Hello {{firstName}}',
+        body: 'Hi {{firstName}},\n\nI wanted to get in touch and learn more about your priorities. Would you be available for a short conversation?',
+      },
+    ],
+    recipients: [],
+  };
 }
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    cache: 'no-store',
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || 'Could not complete this action');
+  return data;
+}
+const displayDate = (value: string) => new Date(value).toLocaleString();
 
 export function SequenceSection() {
-    const [activeTab, setActiveTab] = useState("Basic Info");
-    const [isPreviewMode, setIsPreviewMode] = useState(true);
-    const fileInputRef = useRef<HTMLInputElement>(null);
-
-    // Form State mapped from screenshot demo data
-    const [trackingName, setTrackingName] = useState("kevenl@groklan.com");
-    const [fromName, setFromName] = useState("kevenl");
-    const [replyTo, setReplyTo] = useState("kiranguttedar89@gmail.com");
-
-    const [organizerName, setOrganizerName] = useState("kevenl Groklan");
-    const [address1, setAddress1] = useState("155 3rd cross");
-    const [address2, setAddress2] = useState("#rd main stage");
-    const [city, setCity] = useState("San fransico");
-    const [stateProvince, setStateProvince] = useState("Californai");
-    const [postalCode, setPostalCode] = useState("94103");
-    const [country, setCountry] = useState("American Samoa");
-
-    const [fbLink, setFbLink] = useState("");
-    const [igLink, setIgLink] = useState("");
-    const [twLink, setTwLink] = useState("");
-
-    const [rawBodyText, setRawBodyText] = useState("Write the text of your email here. Describe the events in this email and why they can't be missed.");
-    const [subjectLine, setSubjectLine] = useState("Hello buddy");
-
-    // Content Style & Extras
-    const [isBold, setIsBold] = useState(false);
-    const [isItalic, setIsItalic] = useState(false);
-    const [textAlign, setTextAlign] = useState("center");
-    const [buttonType, setButtonType] = useState("Buy tickets");
-    const [clickThroughLink, setClickThroughLink] = useState("");
-    const [allEventsLink, setAllEventsLink] = useState("");
-    const [emailTheme, setEmailTheme] = useState<"light" | "dark">("light");
-    const [showTestEmailModal, setShowTestEmailModal] = useState(false);
-    
-    // Choose your Events State
-    const [searchEvent, setSearchEvent] = useState("");
-    const [showOnlySelected, setShowOnlySelected] = useState(false);
-    const [selectedEvents, setSelectedEvents] = useState<string[]>([]);
-    const availableEvents = ["Berlin Tech Expo 2026", "SaaS Founders Summit", "Global AI Conference", "Web Summit Lisbon"];
-
-    return (
-        <div className="flex flex-col w-full h-[calc(100vh-60px)] bg-slate-50 dark:bg-[#0a0e1a]">
-            
-            {/* Top Navigation & Info - Completely outside the layout box */}
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-[#0a0e1a] shrink-0">
-                <div className="space-y-1">
-                    <h1 className="text-[22px] font-bold text-slate-900 dark:text-white tracking-tight">Sequence Studio</h1>
-                    <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">A premium sequence builder for trade show outreach</p>
-                </div>
-            </div>
-
-            {/* Split Pane Container */}
-            <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
-                
-                {/* LEFT SIDEBAR: Settings */}
-                <div className="w-full lg:w-[400px] shrink-0 border-r border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#111B2E] overflow-y-auto flex flex-col h-full shadow-sm">
-                    {/* Tabs */}
-                    <div className="flex px-4 border-b border-slate-200 dark:border-white/[0.06] pt-2 shrink-0">
-                        {["Basic Info", "Content", "Style"].map((tab) => (
-                            <button 
-                                key={tab}
-                                onClick={() => setActiveTab(tab)}
-                                className={cn(
-                                    "flex-1 pb-3 text-[13px] font-bold transition-all relative",
-                                    activeTab === tab ? "text-indigo-600 dark:text-indigo-400" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
-                                )}
-                            >
-                                {tab}
-                                {activeTab === tab && (
-                                    <motion.div layoutId="seqTab" className="absolute bottom-0 left-0 right-0 h-[2px] bg-indigo-600 dark:bg-indigo-400" />
-                                )}
-                            </button>
-                        ))}
-                    </div>
-
-                    {/* Tab Content */}
-                    <div className="p-6 space-y-8 flex-1 overflow-y-auto hidden-scrollbar pb-24">
-                        {activeTab === "Basic Info" && (
-                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
-                                
-                                {/* Tracking Info Section (Replaced Campaign Info per user request) */}
-                                <section className="space-y-4">
-                                    <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Tracking information</h2>
-                                    <div className="space-y-3">
-                                        <LayoutField label="Tracking name" value={trackingName} onChange={setTrackingName} required />
-                                        <LayoutField label="From" value={fromName} onChange={setFromName} required />
-                                        <LayoutField label="Reply to email address" value={replyTo} onChange={setReplyTo} required />
-                                    </div>
-                                </section>
-
-                                {/* Footer Section */}
-                                <section className="space-y-4">
-                                    <div>
-                                        <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Footer</h2>
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                                            To help your email go through to inboxes instead of spam, the best practice is to have these filled out.
-                                        </p>
-                                    </div>
-                                    
-                                    <div className="space-y-3">
-                                        <LayoutField label="Organizer name" value={organizerName} onChange={setOrganizerName} required />
-                                        <LayoutField label="Address 1" value={address1} onChange={setAddress1} required />
-                                        <LayoutField label="Address 2" value={address2} onChange={setAddress2} />
-                                        <LayoutField label="City" value={city} onChange={setCity} required />
-                                        
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <LayoutField label="State/Province" value={stateProvince} onChange={setStateProvince} />
-                                            <LayoutField label="Postal Code" value={postalCode} onChange={setPostalCode} required />
-                                        </div>
-                                        
-                                        <div className="relative border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 rounded flex flex-col px-3 py-1.5 cursor-pointer">
-                                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                                Country <span className="text-red-500">*</span>
-                                            </span>
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-[13px] font-medium text-slate-900 dark:text-white">{country}</span>
-                                                <ChevronDown className="size-3 text-slate-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                {/* Social Links */}
-                                <section className="space-y-3">
-                                    <LayoutField label="Facebook link" value={fbLink} onChange={setFbLink} />
-                                    <LayoutField label="Instagram link" value={igLink} onChange={setIgLink} />
-                                    <LayoutField label="Twitter link" value={twLink} onChange={setTwLink} />
-                                </section>
-
-                                {/* Organizer Logo Upload */}
-                                <section className="space-y-3">
-                                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" />
-                                    <button 
-                                        onClick={() => fileInputRef.current?.click()}
-                                        className="w-full flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/40 dark:hover:bg-slate-800 transition-colors rounded-lg py-8 group"
-                                    >
-                                        <ImageIcon className="size-8 text-slate-300 dark:text-slate-500 mb-3 group-hover:scale-110 transition-transform" />
-                                        <span className="text-[14px] font-bold text-slate-900 dark:text-white">Add organizer logo</span>
-                                        <span className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1">Drag-drop or click here to choose a file</span>
-                                    </button>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                        The logo appears above the content. We recommend using at least a 150x75px (2:1 ratio) image that is no larger than 1MB.
-                                    </p>
-                                </section>
-
-                            </motion.div>
-                        )}
-                        {activeTab === "Content" && (
-                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
-                                
-                                {/* Choose your events */}
-                                <section className="space-y-4">
-                                    <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Choose your events</h2>
-                                    <div className="space-y-3">
-                                        <div className="relative">
-                                            <Search className="absolute left-3 top-2.5 size-4 text-slate-400" />
-                                            <input 
-                                                type="text" 
-                                                placeholder="Search for events" 
-                                                value={searchEvent}
-                                                onChange={(e) => setSearchEvent(e.target.value)}
-                                                className="w-full pl-9 pr-3 py-2 text-[13px] bg-transparent border border-slate-300 dark:border-slate-700 dark:bg-slate-800/50 rounded focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30 outline-none dark:text-white"
-                                            />
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <Switch checked={showOnlySelected} onCheckedChange={setShowOnlySelected} className="scale-75 origin-left" />
-                                            <span className="text-[11px] text-slate-600 dark:text-slate-400">Show only selected</span>
-                                        </div>
-                                        
-                                        <div className="border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden bg-slate-50 dark:bg-[#111B2E]">
-                                            <div className="px-3 py-2 bg-slate-100 dark:bg-[#16233A] border-b border-slate-200 dark:border-slate-700">
-                                                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Events</span>
-                                            </div>
-                                            <div className="max-h-32 overflow-y-auto hidden-scrollbar flex flex-col">
-                                                {availableEvents
-                                                    .filter(ev => ev.toLowerCase().includes(searchEvent.toLowerCase()))
-                                                    .filter(ev => !showOnlySelected || selectedEvents.includes(ev))
-                                                    .map(event => (
-                                                    <label key={event} className="flex items-center gap-2 px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer border-b border-slate-100 dark:border-slate-800/50 last:border-0 group">
-                                                        <input 
-                                                            type="checkbox" 
-                                                            checked={selectedEvents.includes(event)}
-                                                            onChange={(e) => {
-                                                                if (e.target.checked) setSelectedEvents([...selectedEvents, event]);
-                                                                else setSelectedEvents(selectedEvents.filter(ev => ev !== event));
-                                                            }}
-                                                            className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                                                        />
-                                                        <span className="text-[12px] text-slate-700 dark:text-slate-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{event}</span>
-                                                    </label>
-                                                ))}
-                                                {availableEvents.filter(ev => ev.toLowerCase().includes(searchEvent.toLowerCase())).length === 0 && (
-                                                    <div className="px-3 py-4 text-center text-[11px] text-slate-500 dark:text-slate-400">No events found</div>
-                                                )}
-                                                {!showOnlySelected && selectedEvents.length === 0 && searchEvent === "" && (
-                                                    <div className="px-3 py-4 text-center text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-[#0B1220]">No events selected</div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                {/* Subject */}
-                                <section className="space-y-4">
-                                    <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Subject</h2>
-                                    <LayoutField label="Subject" value={subjectLine} onChange={setSubjectLine} required />
-                                </section>
-
-                                {/* Body Editor */}
-                                <section className="space-y-4">
-                                    <div className="flex items-center justify-between">
-                                        <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Body</h2>
-                                        <div className="flex items-center gap-3">
-                                            <button className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">
-                                                <Sparkles className="size-3.5" /> Write my email
-                                            </button>
-                                            <Info className="size-4 text-slate-400" />
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <button className="flex items-center gap-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300">
-                                            <Languages className="size-3.5" /> Translate
-                                            <span className="text-[8px] bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1 py-0.5 rounded shadow-sm border border-amber-200 dark:border-amber-500/30 ml-0.5">PRO</span>
-                                        </button>
-                                    </div>
-                                    
-                                    <div className="border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-[#0B1220] overflow-hidden shadow-sm">
-                                        <div className="flex items-center gap-1 px-3 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111B2E]">
-                                            <button className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"><Type className="size-4" /></button>
-                                            <div className="w-px h-4 bg-slate-300 dark:bg-slate-600 mx-1"></div>
-                                            <button onClick={() => setTextAlign('left')} className={cn("p-1 rounded text-slate-600 dark:text-slate-300", textAlign === 'left' ? "bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400" : "hover:bg-slate-200 dark:hover:bg-slate-700")}>
-                                                <AlignLeft className="size-4" />
-                                            </button>
-                                            <button onClick={() => setTextAlign('center')} className={cn("p-1 rounded text-slate-600 dark:text-slate-300", textAlign === 'center' ? "bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400" : "hover:bg-slate-200 dark:hover:bg-slate-700")}>
-                                                <AlignCenter className="size-4" />
-                                            </button>
-                                            <div className="w-px h-4 bg-slate-300 dark:bg-slate-600 mx-1"></div>
-                                            <button onClick={() => setIsBold(!isBold)} className={cn("p-1 rounded text-slate-600 dark:text-slate-300", isBold ? "bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400" : "hover:bg-slate-200 dark:hover:bg-slate-700")}><Bold className="size-4" /></button>
-                                            <button onClick={() => setIsItalic(!isItalic)} className={cn("p-1 rounded text-slate-600 dark:text-slate-300", isItalic ? "bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400" : "hover:bg-slate-200 dark:hover:bg-slate-700")}><Italic className="size-4" /></button>
-                                            <button className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"><Link2 className="size-4" /></button>
-                                            <div className="w-px h-4 bg-slate-300 dark:bg-slate-600 mx-1"></div>
-                                            <button className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"><List className="size-4" /></button>
-                                            <button className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300"><ListOrdered className="size-4" /></button>
-                                        </div>
-                                        <div className="p-4 bg-white dark:bg-[#0a0e1a]">
-                                            <h3 className="text-[14px] font-bold text-slate-900 dark:text-white text-center mb-3">Email Header</h3>
-                                            <textarea 
-                                                value={rawBodyText}
-                                                onChange={(e) => setRawBodyText(e.target.value)}
-                                                className={cn(
-                                                    "w-full h-32 bg-transparent border-none outline-none resize-none text-[13px] placeholder-slate-400 text-slate-700 dark:text-slate-300",
-                                                    isBold && "font-bold",
-                                                    isItalic && "italic",
-                                                    textAlign === "center" ? "text-center" : "text-left"
-                                                )}
-                                                placeholder="Write the text of your email here..."
-                                            />
-                                        </div>
-                                    </div>
-                                </section>
-
-                                {/* Select Button Text */}
-                                <section className="space-y-4">
-                                    <div className="flex items-center gap-3">
-                                        <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Select button text</h2>
-                                        <span className="flex items-center gap-1 text-[10px] bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-500/30 font-bold">
-                                            <Megaphone className="size-3" /> New
-                                        </span>
-                                    </div>
-                                    <div className="space-y-3">
-                                        {["Tickets", "Buy tickets", "Register", "RSVP"].map(btn => (
-                                            <label key={btn} className="flex items-center gap-2 cursor-pointer group">
-                                                <div className="relative flex items-center justify-center size-4 rounded-full border border-slate-300 dark:border-slate-600 group-hover:border-indigo-400 transition-colors">
-                                                    {buttonType === btn && <div className="size-2.5 rounded-full bg-indigo-600"></div>}
-                                                    <input 
-                                                        type="radio" 
-                                                        name="btnGroup" 
-                                                        value={btn}
-                                                        checked={buttonType === btn}
-                                                        onChange={() => setButtonType(btn)}
-                                                        className="opacity-0 absolute inset-0 cursor-pointer"
-                                                    />
-                                                </div>
-                                                <span className="text-[13px] text-slate-700 dark:text-slate-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{btn}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                </section>
-
-                                {/* Header Image */}
-                                <section className="space-y-3 pb-2">
-                                    <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Header Image</h2>
-                                    <button 
-                                        onClick={() => fileInputRef.current?.click()}
-                                        className="w-full flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/40 dark:hover:bg-slate-800 transition-colors rounded-lg py-8 group"
-                                    >
-                                        <ImageIcon className="size-8 text-slate-300 dark:text-slate-500 mb-3 group-hover:scale-110 transition-transform" />
-                                        <span className="text-[14px] font-bold text-slate-900 dark:text-white">Add header image</span>
-                                        <span className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1">Drag-drop or click here to choose a file</span>
-                                    </button>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                        The image appears in the content, above the content text. We recommend using at least a 2160x1080px (2:1 ratio) image that&apos;s no larger than 1MB.
-                                    </p>
-                                </section>
-
-                                {/* Add click-through link */}
-                                <section className="space-y-3 pb-2">
-                                    <h2 className="text-[13px] font-bold text-slate-900 dark:text-white">Add a click-through link to your page</h2>
-                                    <div className="relative border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-[#111B2E] rounded flex items-center px-3 py-2 overflow-hidden focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
-                                        <Link2 className="size-4 text-slate-400 mr-2 shrink-0" />
-                                        <input 
-                                            type="url"
-                                            placeholder="Add a link"
-                                            value={clickThroughLink}
-                                            onChange={e => setClickThroughLink(e.target.value)}
-                                            className="w-full bg-transparent border-none outline-none text-[13px] text-slate-900 dark:text-white placeholder-slate-400"
-                                        />
-                                    </div>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">Your URL must be an Eventbrite link and start with http:// or https://</p>
-                                </section>
-
-                                {/* Discover more events */}
-                                <section className="space-y-4">
-                                    <div>
-                                        <h2 className="text-[18px] font-bold text-slate-900 dark:text-white tracking-tight">Discover more events</h2>
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                                            Include link to your upcoming events. We suggest using your organizer profile.
-                                        </p>
-                                    </div>
-                                    <div className="relative border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-[#111B2E] rounded flex items-center px-3 py-2 overflow-hidden focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all mb-1">
-                                        <Link2 className="size-4 text-slate-400 mr-2 shrink-0" />
-                                        <input 
-                                            type="url"
-                                            placeholder="Link to view all events"
-                                            value={allEventsLink}
-                                            onChange={e => setAllEventsLink(e.target.value)}
-                                            className="w-full bg-transparent border-none outline-none text-[13px] text-slate-900 dark:text-white placeholder-slate-400"
-                                        />
-                                    </div>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">Your URL needs to start with http:// or https://</p>
-                                </section>
-
-                            </motion.div>
-                        )}
-                        {activeTab === "Style" && (
-                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
-                                {/* Header Image */}
-                                <section className="space-y-3 pb-2">
-                                    <h2 className="text-[18px] font-bold text-slate-900 dark:text-white tracking-tight">Background image</h2>
-                                    <button 
-                                        onClick={() => fileInputRef.current?.click()}
-                                        className="w-full flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/40 dark:hover:bg-slate-800 transition-colors rounded-lg py-8 group"
-                                    >
-                                        <ImageIcon className="size-8 text-slate-300 dark:text-slate-500 mb-3 group-hover:scale-110 transition-transform" />
-                                        <span className="text-[14px] font-bold text-slate-900 dark:text-white">Add background image</span>
-                                        <span className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-1">Drag-drop or click here to choose a file</span>
-                                    </button>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-[320px]">
-                                        This image goes behind your content, and will replace the Border. If the image is not large enough to fill the window, the image will repeat. We recommend using at least 1000px wide image that is no larger than 1MB.
-                                    </p>
-                                </section>
-
-                                {/* Theme Settings */}
-                                <section className="space-y-3 pb-2">
-                                    <h2 className="text-[14px] font-bold text-slate-900 dark:text-white tracking-tight">Email Theme</h2>
-                                    <div className="flex items-center gap-3">
-                                        <button 
-                                            onClick={() => setEmailTheme('light')}
-                                            className={cn(
-                                                "flex-1 h-10 rounded border font-bold text-[13px] transition-colors",
-                                                emailTheme === 'light' ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111B2E] dark:text-slate-300 dark:hover:bg-slate-800"
-                                            )}
-                                        >
-                                            Light
-                                        </button>
-                                        <button 
-                                            onClick={() => setEmailTheme('dark')}
-                                            className={cn(
-                                                "flex-1 h-10 rounded border font-bold text-[13px] transition-colors",
-                                                emailTheme === 'dark' ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111B2E] dark:text-slate-300 dark:hover:bg-slate-800"
-                                            )}
-                                        >
-                                            Dark
-                                        </button>
-                                    </div>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                        Choose the base layout visibility theme for the email reader context so audiences can view it natively matching their system defaults.
-                                    </p>
-                                </section>
-                            </motion.div>
-                        )}
-                    </div>
-                </div>
-
-                {/* RIGHT PANE: Email Preview */}
-                <div className="flex-1 flex flex-col px-6 lg:px-12 pt-6 lg:pt-10 overflow-y-auto pb-24">
-                    
-                    {/* Top Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-                        <h1 className="text-[22px] font-black text-slate-900 dark:text-white tracking-tight">
-                            {trackingName || "kevenl@groklan.com"}
-                        </h1>
-                        
-                        <div className="flex items-center gap-2">
-                            {/* Toggle Button for manual edit vs preview */}
-                            <button 
-                                onClick={() => setIsPreviewMode(!isPreviewMode)}
-                                title={isPreviewMode ? "Switch to Manual Edit" : "Switch to Live Preview"}
-                                className="flex items-center justify-center size-9 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm"
-                            >
-                                {isPreviewMode ? <Code2 className="size-4" /> : <Eye className="size-4" />}
-                            </button>
-                            
-                            <button 
-                                onClick={() => {
-                                    if (!address1 || !city || !stateProvince || !postalCode || !country) {
-                                        alert("Please make sure Address 1, City, State/Province, Postal Code, and Country are correctly filled under the Basic Info tab before sending a test.");
-                                        return;
-                                    }
-                                    setShowTestEmailModal(true);
-                                }} 
-                                className="h-9 px-4 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-[12px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm"
-                            >
-                                Send test email
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Email Preview Card */}
-                    <motion.div 
-                        initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                        className={cn(
-                            "rounded-xl shadow-lg border overflow-hidden flex flex-col max-w-[800px] mx-auto w-full shrink-0 transition-colors duration-500",
-                            emailTheme === 'dark' ? "bg-[#0B1220] border-slate-800/60" : "bg-white border-slate-200 dark:bg-[#111B2E] dark:border-white/[0.06]"
-                        )}
-                    >
-                        {/* Meta Header */}
-                        <div className={cn("p-8 pb-6 border-b", emailTheme === 'dark' ? "border-slate-800/60" : "border-slate-100 dark:border-slate-800/60")}>
-                            <div className="flex items-center gap-2 mb-3">
-                                <span className={cn("text-[13px] font-medium w-16", emailTheme === 'dark' ? "text-slate-500" : "text-slate-400 dark:text-slate-500")}>Subject:</span>
-                                <span className={cn("text-[13px] font-medium", emailTheme === 'dark' ? "text-white" : "text-slate-900 dark:text-white")}>{subjectLine}</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className={cn("text-[13px] font-medium w-16", emailTheme === 'dark' ? "text-slate-500" : "text-slate-400 dark:text-slate-500")}>From:</span>
-                                <span className={cn("text-[13px] font-bold", emailTheme === 'dark' ? "text-white" : "text-slate-900 dark:text-white")}>{fromName}</span>
-                            </div>
-                        </div>
-
-                        {/* Content Body */}
-                        <div className="p-10 flex flex-col min-h-[300px]" style={{ alignItems: textAlign === 'center' ? 'center' : 'flex-start', textAlign: textAlign as 'left' | 'center' }}>
-                            <h2 className={cn("text-[22px] font-bold mb-6", emailTheme === 'dark' ? "text-white" : "text-slate-900 dark:text-white")}>Email Header</h2>
-                            
-                            {isPreviewMode ? (
-                                <p 
-                                    className={cn(
-                                        "text-[15px] max-w-[450px] leading-relaxed",
-                                        emailTheme === 'dark' ? "text-slate-300" : "text-slate-600 dark:text-slate-300",
-                                        isBold ? "font-bold" : "font-medium",
-                                        isItalic && "italic"
-                                    )}
-                                >
-                                    {rawBodyText}
-                                </p>
-                            ) : (
-                                <textarea 
-                                    value={rawBodyText}
-                                    onChange={(e) => setRawBodyText(e.target.value)}
-                                    className={cn(
-                                        "w-full max-w-[500px] h-32 p-4 text-[14px] bg-slate-50 dark:bg-[#0a0e1a] border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 resize-none",
-                                        isBold && "font-bold",
-                                        isItalic && "italic",
-                                        textAlign === "center" ? "text-center" : "text-left"
-                                    )}
-                                    placeholder="Write the text of your email here..."
-                                />
-                            )}
-                            
-                            {/* Selected Event Context */}
-                            {selectedEvents.length > 0 && (
-                                <div className="mt-6 flex flex-col gap-2 p-4 rounded bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 max-w-[450px]">
-                                    <span className="text-[12px] font-bold text-indigo-900 dark:text-indigo-300">Featured Events:</span>
-                                    {selectedEvents.map(ev => <span key={ev} className="text-[12px] text-indigo-700 dark:text-indigo-400 leading-tight flex items-center gap-1.5"><div className="size-1.5 rounded-full bg-indigo-500 shrink-0"></div> {ev}</span>)}
-                                </div>
-                            )}
-
-                            {/* Button Action */}
-                            <button className="mt-8 px-6 py-2.5 rounded text-[13px] font-bold text-white bg-[#D9531E] hover:bg-[#c44919] transition-colors shadow-sm">
-                                {buttonType}
-                            </button>
-
-                            {/* Additional Links Context */}
-                            {allEventsLink && (
-                                <p className="mt-8 text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                                    <a href="#" className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline">View all upcoming events</a> from {organizerName || "this organizer"}
-                                </p>
-                            )}
-                        </div>
-
-                        {/* Email Footer Preview */}
-                        <div className={cn("p-8 border-t flex flex-col items-center justify-center text-center mt-auto", emailTheme === 'dark' ? "bg-[#070B14] border-slate-800/60" : "bg-slate-50 dark:bg-[#070B14] border-slate-100 dark:border-slate-800/60")}>
-                            <p className={cn("text-[11px] font-medium mb-1", emailTheme === 'dark' ? "text-slate-400" : "text-slate-500 dark:text-slate-400")}>{organizerName}</p>
-                            <p className={cn("text-[11px] font-medium mb-3", emailTheme === 'dark' ? "text-slate-400" : "text-slate-500 dark:text-slate-400")}>
-                                {address1} {address2 ? `, ${address2}` : ''}, {city}, {stateProvince} {postalCode} {country === "American Samoa" ? "AS" : ""}
-                            </p>
-                            <p className={cn("text-[11px] font-medium", emailTheme === 'dark' ? "text-slate-400" : "text-slate-500 dark:text-slate-400")}>
-                                <a href="#" className="hover:text-slate-200 underline decoration-slate-600 underline-offset-2">Unsubscribe</a>
-                                {" | "} 
-                                <a href="#" className="hover:text-slate-200 underline decoration-slate-600 underline-offset-2">Privacy Policy</a>
-                            </p>
-                        </div>
-                    </motion.div>
-
-                    {/* Bottom Actions */}
-                    <div className="mt-8 mb-4 max-w-[800px] mx-auto w-full flex justify-end gap-3 shrink-0">
-                        <button className="h-10 px-6 rounded bg-white dark:bg-[#111B2E] border border-slate-300 dark:border-slate-700 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm">
-                            Cancel
-                        </button>
-                        <button className="h-10 px-6 rounded bg-[#D9531E] hover:bg-[#c44919] text-[13px] font-bold text-white transition-colors shadow-sm">
-                            Continue
-                        </button>
-                    </div>
-                </div>
-                
-            </div>
-            
-            {/* Test Email Modal */}
-            <AnimatePresence>
-                {showTestEmailModal && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <motion.div 
-                            initial={{ opacity: 0 }} 
-                            animate={{ opacity: 1 }} 
-                            exit={{ opacity: 0 }}
-                            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-                            onClick={() => setShowTestEmailModal(false)}
-                        />
-                        <motion.div 
-                            initial={{ scale: 0.95, opacity: 0, y: 10 }} 
-                            animate={{ scale: 1, opacity: 1, y: 0 }} 
-                            exit={{ scale: 0.95, opacity: 0, y: 10 }}
-                            className="bg-white dark:bg-[#111B2E] w-full max-w-[550px] rounded-xl shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800 relative z-10"
-                        >
-                            <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800">
-                                <h2 className="text-[15px] font-bold text-slate-900 dark:text-white mx-auto">Send a test email</h2>
-                                <button onClick={() => setShowTestEmailModal(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-4 transition-colors"><X className="size-4"/></button>
-                            </div>
-                            <div className="p-6">
-                                <p className="text-[14px] font-bold text-slate-700 dark:text-slate-300 text-center mb-6">Preview your email campaign before sharing with your audience</p>
-                                
-                                <div className="flex items-center gap-4 p-5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 rounded-lg mb-8 shadow-sm">
-                                    <div className="size-10 bg-white dark:bg-slate-800 rounded flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700">
-                                        <Mail className="size-5 text-slate-600 dark:text-slate-400" />
-                                    </div>
-                                    <div>
-                                        <div className="text-[13px] font-bold text-slate-900 dark:text-white">Subject: {subjectLine}</div>
-                                        <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">From: {fromName}</div>
-                                    </div>
-                                </div>
-
-                                <p className="text-[12px] font-bold text-slate-900 dark:text-white mb-2 tracking-tight">Send test email to:</p>
-                                <div className="relative border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 rounded flex flex-col px-3 py-1.5 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
-                                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">Email</span>
-                                    <input 
-                                        type="email"
-                                        defaultValue={trackingName || "kevenl@groklan.com"}
-                                        className="bg-transparent border-none outline-none text-[13px] font-medium text-slate-900 dark:text-white p-0 h-6"
-                                    />
-                                </div>
-                            </div>
-                            
-                            <div className="flex items-center justify-end gap-3 p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-                                <button onClick={() => setShowTestEmailModal(false)} className="h-10 px-6 rounded bg-white dark:bg-[#111B2E] border border-slate-200 dark:border-slate-700 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm">
-                                    Cancel
-                                </button>
-                                <button onClick={() => setShowTestEmailModal(false)} className="h-10 px-6 rounded bg-[#D9531E] hover:bg-[#c44919] text-[13px] font-bold text-white transition-colors shadow-sm">
-                                    Send test email
-                                </button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
-        </div>
+  const [index, setIndex] = useState<Index | null>(null),
+    [detail, setDetail] = useState<SequenceDetail | null>(null);
+  const [draft, setDraft] = useState<SequenceDraft>(blank),
+    [tab, setTab] = useState<(typeof tabs)[number]>('Overview');
+  const [candidates, setCandidates] = useState<RecipientSnapshot[]>([]),
+    [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true),
+    [dirty, setDirty] = useState(false);
+  const [error, setError] = useState(''),
+    [notice, setNotice] = useState('');
+  const [preview, setPreview] = useState<Preview | null>(null),
+    [previewIndex, setPreviewIndex] = useState(0),
+    [reviewLaunch, setReviewLaunch] = useState(false);
+  const canManage = index?.role === 'ADMIN' || index?.role === 'SALES_REP';
+  const own = !detail || detail.sequence.config.ownerId === index?.userId;
+  const editable = Boolean(canManage && own && (!detail || detail.sequence.status === 'draft'));
+  const refreshIndex = useCallback(async () => {
+    const data = await api<Index>('/api/sequences');
+    setIndex(data);
+    return data;
+  }, []);
+  const load = useCallback(async (id: string) => {
+    const data = await api<SequenceDetail>(`/api/sequences/${id}`);
+    setDetail(data);
+    setDraft(data.sequence.config);
+    setDirty(false);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    api<Index>('/api/sequences')
+      .then((data) => {
+        if (alive) setIndex(data);
+      })
+      .catch((e) => {
+        if (alive) setError(e.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      api<RecipientSnapshot[]>(`/api/sequences/recipients?q=${encodeURIComponent(search)}`, {
+        signal: controller.signal,
+      })
+        .then(setCandidates)
+        .catch((e) => {
+          if (e.name !== 'AbortError') setError(e.message);
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search]);
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+  function change(patch: Partial<SequenceDraft>) {
+    setDraft((current) => ({ ...current, ...patch }));
+    setDirty(true);
+    setNotice('');
+  }
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function discardOkay() {
+    return !dirty || window.confirm('Discard your unsaved sequence changes?');
+  }
+  async function save() {
+    const saved = await api<SequenceRecord>(
+      detail ? `/api/sequences/${detail.sequence.id}` : '/api/sequences',
+      { method: detail ? 'PATCH' : 'POST', body: JSON.stringify(draft) }
     );
+    await load(saved.id);
+    await refreshIndex();
+    setNotice('Draft saved.');
+  }
+  async function action(name: string, recipientId?: string) {
+    if (!detail) return;
+    const response = await api<{ result: SequenceRecord | null }>(
+      `/api/sequences/${detail.sequence.id}/actions`,
+      { method: 'POST', body: JSON.stringify({ action: name, recipientId }) }
+    );
+    if (name === 'duplicate' && response.result) await load(response.result.id);
+    else await load(detail.sequence.id);
+    await refreshIndex();
+    setNotice(
+      name === 'test'
+        ? 'Test email accepted for sending to your sign-in email address.'
+        : 'Sequence updated.'
+    );
+  }
+  async function showPreview(launch: boolean) {
+    if (!detail) return;
+    const data = await api<{ result: Preview }>(`/api/sequences/${detail.sequence.id}/actions`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'preview' }),
+    });
+    if (!data.result.length)
+      throw new Error('Select at least one recipient, then save your draft.');
+    setPreview(data.result);
+    setPreviewIndex(0);
+    setReviewLaunch(launch);
+  }
+  const recipients = detail?.recipients ?? [];
+  return (
+    <div className="min-h-full space-y-5 bg-slate-50/50 p-4 text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 md:p-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Sequence Studio</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Personal email follow-ups, with the next step already planned.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await refreshIndex();
+                if (detail && !dirty) await load(detail.sequence.id);
+              })
+            }
+          >
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+          <button
+            className={primary}
+            disabled={busy || !canManage}
+            onClick={() => {
+              if (discardOkay()) {
+                setDetail(null);
+                setDraft(blank());
+                setDirty(false);
+                setTab('Steps');
+                setError('');
+              }
+            }}
+          >
+            <Plus size={16} />
+            New sequence
+          </button>
+        </div>
+      </header>
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20"
+        >
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div
+          role="status"
+          className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
+        >
+          {notice}
+        </div>
+      )}
+      {index && !index.dispatcherEnabled && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
+          Scheduled sending is not enabled yet. You can save drafts, preview messages, and send a
+          test to yourself. Your administrator needs to enable the sequence dispatcher before
+          launch.
+        </div>
+      )}
+      <div className="grid gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
+        <aside className={`${panel} self-start`}>
+          <h2 className="mb-4 font-semibold">Workspace sequences</h2>
+          {loading ? (
+            <p className="text-sm text-slate-500">Loading sequences…</p>
+          ) : !index?.sequences.length ? (
+            <p className="text-sm text-slate-500">Your saved sequences will appear here.</p>
+          ) : (
+            <div className="max-h-[65vh] space-y-2 overflow-y-auto">
+              {index.sequences.map((sequence) => (
+                <button
+                  key={sequence.id}
+                  disabled={busy}
+                  onClick={() => {
+                    if (discardOkay()) void run(() => load(sequence.id));
+                  }}
+                  className={`w-full rounded-xl border p-3 text-left ${detail?.sequence.id === sequence.id ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                >
+                  <span className="block truncate text-sm font-semibold">{sequence.name}</span>
+                  <span className="mt-1 block text-xs capitalize text-slate-500">
+                    {sequence.status} · {names[sequence.config.provider]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
+        <main className="min-w-0 space-y-4">
+          <div className={panel}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <input
+                  aria-label="Sequence name"
+                  className="w-full bg-transparent text-xl font-semibold outline-none disabled:opacity-70"
+                  value={draft.name}
+                  disabled={!editable || busy}
+                  onChange={(e) => change({ name: e.target.value })}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  {detail?.sequence.status ?? 'Unsaved draft'}
+                  {dirty ? ' · Unsaved changes' : ''} · {draft.steps.length} email steps
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {editable && (
+                  <button className={primary} disabled={busy} onClick={() => void run(save)}>
+                    <Save size={15} />
+                    Save draft
+                  </button>
+                )}
+                {detail && own && canManage && (
+                  <>
+                    <button
+                      className={button}
+                      disabled={busy || dirty}
+                      onClick={() => void run(() => showPreview(false))}
+                    >
+                      Preview
+                    </button>
+                    <button
+                      className={button}
+                      disabled={busy || dirty}
+                      onClick={() => void run(() => action('duplicate'))}
+                    >
+                      <Copy size={15} />
+                      Duplicate
+                    </button>
+                    {detail.sequence.status === 'draft' && (
+                      <button
+                        className={primary}
+                        disabled={busy || dirty || !index?.dispatcherEnabled}
+                        onClick={() => void run(() => showPreview(true))}
+                      >
+                        <Play size={15} />
+                        Review &amp; launch
+                      </button>
+                    )}
+                    {detail.sequence.status === 'active' && (
+                      <button
+                        className={button}
+                        disabled={busy}
+                        onClick={() => void run(() => action('pause'))}
+                      >
+                        <Pause size={15} />
+                        Pause
+                      </button>
+                    )}
+                    {detail.sequence.status === 'paused' && (
+                      <button
+                        className={primary}
+                        disabled={busy || !index?.dispatcherEnabled}
+                        onClick={() => void run(() => action('resume'))}
+                      >
+                        <Play size={15} />
+                        Resume
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+            <nav
+              aria-label="Sequence sections"
+              className="mt-5 flex gap-1 overflow-x-auto border-t pt-3 dark:border-slate-700"
+            >
+              {tabs.map((value) => (
+                <button
+                  key={value}
+                  className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium ${tab === value ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                  onClick={() => setTab(value)}
+                >
+                  {value}
+                </button>
+              ))}
+            </nav>
+          </div>
+          {tab === 'Overview' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {[
+                  ['Recipients', recipients.length || draft.recipients.length],
+                  ['Completed', recipients.filter((r) => r.status === 'completed').length],
+                  ['Responses', recipients.filter((r) => r.status === 'replied').length],
+                  ['Needs review', recipients.filter((r) => r.status === 'review').length],
+                ].map(([label, value]) => (
+                  <div key={label} className={panel}>
+                    <p className="text-xs text-slate-500">{label}</p>
+                    <p className="mt-2 text-2xl font-bold">{value}</p>
+                  </div>
+                ))}
+              </div>
+              <div className={panel}>
+                <h2 className="font-semibold">Your follow-up plan</h2>
+                <ol className="mt-4 space-y-3">
+                  {draft.steps.map((step, i) => (
+                    <li key={i} className="flex items-start gap-3">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm text-indigo-600 dark:bg-indigo-950">
+                        {i + 1}
+                      </span>
+                      <div>
+                        <p className="text-sm font-medium">{step.subject || 'Untitled email'}</p>
+                        <p className="text-xs text-slate-500">
+                          {step.waitDays
+                            ? `Wait ${step.waitDays} day(s) ${i ? 'after the previous email' : 'after launch'}`
+                            : 'At the next available sending time'}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-5 text-sm text-slate-500">
+                  Incoming mail from a recipient stops further follow-ups. An in-flight email may
+                  finish after you pause. Each follow-up is a separate email.
+                </p>
+              </div>
+            </div>
+          )}
+          {tab === 'Steps' && (
+            <div className="space-y-4">
+              <p className="text-sm text-slate-500">
+                Personalize with {'{{firstName}}'}, {'{{companyName}}'}, or {'{{eventName}}'}.
+                Preview checks these against selected recipients.
+              </p>
+              <fieldset disabled={!editable || busy} className="space-y-4">
+                {draft.steps.map((step, i) => (
+                  <div key={i} className={panel}>
+                    <div className="mb-4 flex items-center justify-between">
+                      <h2 className="flex items-center gap-2 font-semibold">
+                        <Mail size={17} />
+                        Email {i + 1}
+                      </h2>
+                      <button
+                        aria-label={`Remove email ${i + 1}`}
+                        className={button}
+                        disabled={draft.steps.length === 1 || !editable || busy}
+                        onClick={() => change({ steps: draft.steps.filter((_, j) => j !== i) })}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                    <label className="mb-4 flex items-center gap-2 text-sm">
+                      Wait{' '}
+                      <input
+                        aria-label={`Wait days before email ${i + 1}`}
+                        type="number"
+                        min={0}
+                        max={90}
+                        className={`${input} !w-20`}
+                        value={step.waitDays}
+                        onChange={(e) =>
+                          change({
+                            steps: draft.steps.map((s, j) =>
+                              j === i ? { ...s, waitDays: Number(e.target.value) } : s
+                            ),
+                          })
+                        }
+                      />{' '}
+                      days {i ? 'after the previous email' : 'after launch'}
+                    </label>
+                    <label className="block text-sm">
+                      Subject
+                      <input
+                        className={`${input} mt-1`}
+                        value={step.subject}
+                        onChange={(e) =>
+                          change({
+                            steps: draft.steps.map((s, j) =>
+                              j === i ? { ...s, subject: e.target.value } : s
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="mt-3 block text-sm">
+                      Message
+                      <textarea
+                        rows={7}
+                        className={`${input} mt-1 resize-y`}
+                        value={step.body}
+                        onChange={(e) =>
+                          change({
+                            steps: draft.steps.map((s, j) =>
+                              j === i ? { ...s, body: e.target.value } : s
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <p className="mt-2 text-xs text-slate-500">
+                      A reply-to-stop instruction is added to every message.
+                    </p>
+                  </div>
+                ))}
+                <button
+                  className={button}
+                  disabled={!editable || busy || draft.steps.length >= 10}
+                  onClick={() =>
+                    change({
+                      steps: [
+                        ...draft.steps,
+                        {
+                          waitDays: 2,
+                          subject: 'Following up, {{firstName}}',
+                          body: 'Hi {{firstName}},\n\nJust following up on my previous email. Would a short conversation be helpful?',
+                        },
+                      ],
+                    })
+                  }
+                >
+                  <Plus size={16} />
+                  Add follow-up email
+                </button>
+              </fieldset>
+            </div>
+          )}
+          {tab === 'Recipients' && (
+            <div className={panel}>
+              <h2 className="font-semibold">
+                {editable ? 'Choose CRM leads and contacts' : 'Enrolled recipients'}
+              </h2>
+              {editable ? (
+                <>
+                  <input
+                    aria-label="Search recipients"
+                    className={`${input} my-4`}
+                    placeholder="Search name, company or email"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <p className="mb-3 text-xs text-slate-500">
+                    {draft.recipients.length} selected · Duplicate addresses are combined at launch.
+                    Showing up to 50 leads and 50 contacts; search to find more.
+                  </p>
+                  <div className="max-h-96 divide-y overflow-y-auto dark:divide-slate-700">
+                    {candidates.map((candidate) => {
+                      const selected = draft.recipients.some(
+                        (r) => r.kind === candidate.kind && r.id === candidate.sourceId
+                      );
+                      return (
+                        <label
+                          key={`${candidate.kind}:${candidate.sourceId}`}
+                          className="flex cursor-pointer items-center gap-3 py-3"
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={busy || (!selected && draft.recipients.length >= 500)}
+                            checked={selected}
+                            onChange={() =>
+                              change({
+                                recipients: selected
+                                  ? draft.recipients.filter(
+                                      (r) =>
+                                        !(r.kind === candidate.kind && r.id === candidate.sourceId)
+                                    )
+                                  : [
+                                      ...draft.recipients,
+                                      { kind: candidate.kind, id: candidate.sourceId },
+                                    ],
+                              })
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">
+                              {candidate.firstName || candidate.email}
+                              {candidate.companyName ? ` · ${candidate.companyName}` : ''}
+                            </span>
+                            <span className="block truncate text-xs text-slate-500">
+                              {candidate.email} · {candidate.kind}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                    {!candidates.length && (
+                      <p className="py-5 text-sm text-slate-500">
+                        No matching leads or contacts with email addresses.
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    className={`${button} mt-3`}
+                    disabled={busy || !draft.recipients.length}
+                    onClick={() => change({ recipients: [] })}
+                  >
+                    Clear selection
+                  </button>
+                </>
+              ) : (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="text-xs text-slate-500">
+                        <th className="py-2">Recipient</th>
+                        <th>Status</th>
+                        <th>Next action</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recipients.map((recipient) => (
+                        <tr key={recipient.id} className="border-t align-top dark:border-slate-700">
+                          <td className="py-3 pr-3">
+                            {recipient.data.email}
+                            <p className="mt-1 max-w-xs text-xs text-slate-500">{recipient.note}</p>
+                          </td>
+                          <td className="py-3 pr-3 capitalize">{recipient.status}</td>
+                          <td className="py-3 pr-3 text-xs">
+                            {['active', 'processing'].includes(recipient.status)
+                              ? `Email ${recipient.stepIndex + 1} · ${displayDate(recipient.nextAt)}`
+                              : '—'}
+                          </td>
+                          <td className="space-x-2 py-3">
+                            {canManage && own && (
+                              <>
+                                <button
+                                  className={button}
+                                  disabled={
+                                    busy ||
+                                    ['stopped', 'completed', 'replied'].includes(recipient.status)
+                                  }
+                                  onClick={() => void run(() => action('stop', recipient.id))}
+                                >
+                                  Stop
+                                </button>
+                                <button
+                                  className={button}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        `Stop ${recipient.data.email} across all workspace sequences and prevent future enrollment?`
+                                      )
+                                    )
+                                      void run(() => action('suppress', recipient.id));
+                                  }}
+                                >
+                                  Suppress
+                                </button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!recipients.length && (
+                    <p className="py-5 text-sm text-slate-500">
+                      Recipients are enrolled when the sequence launches.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {tab === 'Activity' && (
+            <div className={panel}>
+              <h2 className="font-semibold">Delivery activity</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Accepted means provider acceptance, not confirmed delivery. Latest 200 attempts.
+              </p>
+              <div className="mt-4 divide-y dark:divide-slate-700">
+                {detail?.activity.map((item) => (
+                  <div key={item.id} className="py-3">
+                    <div className="flex flex-wrap justify-between gap-2 text-sm">
+                      <span className="font-medium">
+                        {item.email} · Email {item.stepIndex + 1}
+                      </span>
+                      <span className="capitalize">{item.status}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {displayDate(item.updatedAt)} · {item.note || 'Checking sending conditions'}
+                    </p>
+                  </div>
+                ))}
+                {!detail?.activity.length && (
+                  <p className="py-5 text-sm text-slate-500">No sending activity yet.</p>
+                )}
+              </div>
+            </div>
+          )}
+          {tab === 'Settings' && (
+            <div className={panel}>
+              <fieldset disabled={!editable || busy} className="grid gap-5 md:grid-cols-2">
+                <label className="text-sm">
+                  Connected sender
+                  <select
+                    className={`${input} mt-1`}
+                    value={draft.provider}
+                    onChange={(e) =>
+                      change({ provider: e.target.value as SequenceDraft['provider'] })
+                    }
+                  >
+                    {(['gmail', 'outlook', 'microsoft365'] as const).map((provider) => {
+                      const sender = index?.senders.find((s) => s.provider === provider);
+                      return (
+                        <option key={provider} value={provider}>
+                          {names[provider]} — {sender?.email ?? 'Not connected'}
+                          {sender?.ready ? '' : ' (needs read/send access)'}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <label className="text-sm">
+                  Event name (for personalization)
+                  <input
+                    className={`${input} mt-1`}
+                    value={draft.eventName}
+                    onChange={(e) => change({ eventName: e.target.value })}
+                  />
+                </label>
+                <label className="text-sm">
+                  Timezone
+                  <input
+                    className={`${input} mt-1`}
+                    placeholder="Asia/Kolkata"
+                    value={draft.timezone}
+                    onChange={(e) => change({ timezone: e.target.value })}
+                  />
+                </label>
+                <label className="text-sm">
+                  Sender limit per rolling 24 hours
+                  <input
+                    className={`${input} mt-1`}
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={draft.dailyLimit}
+                    onChange={(e) => change({ dailyLimit: Number(e.target.value) })}
+                  />
+                </label>
+                <label className="text-sm">
+                  Start hour (0–23)
+                  <input
+                    className={`${input} mt-1`}
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={draft.startHour}
+                    onChange={(e) => change({ startHour: Number(e.target.value) })}
+                  />
+                </label>
+                <label className="text-sm">
+                  End hour (1–24)
+                  <input
+                    className={`${input} mt-1`}
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={draft.endHour}
+                    onChange={(e) => change({ endHour: Number(e.target.value) })}
+                  />
+                </label>
+                <div className="md:col-span-2">
+                  <p className="mb-2 text-sm">Sending days</p>
+                  <div className="flex flex-wrap gap-3">
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, i) => (
+                      <label key={day} className="flex items-center gap-1 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={draft.weekdays.includes(i)}
+                          onChange={() =>
+                            change({
+                              weekdays: draft.weekdays.includes(i)
+                                ? draft.weekdays.filter((d) => d !== i)
+                                : [...draft.weekdays, i],
+                            })
+                          }
+                        />
+                        {day}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </fieldset>
+              <p className="mt-5 text-sm text-slate-500">
+                Manage your mailbox in{' '}
+                <a className="text-indigo-600 underline" href="/app/integrations">
+                  Integrations
+                </a>
+                . Launched sequences keep their original sender and content; duplicate one to make
+                changes.
+              </p>
+            </div>
+          )}
+        </main>
+      </div>
+      {preview && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !busy) setPreview(null);
+          }}
+        >
+          <DialogContent
+            className={`${panel} max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto shadow-xl`}
+          >
+            <div className="pr-10">
+              <DialogTitle className="text-lg font-semibold">
+                {reviewLaunch ? 'Review before launch' : 'Email preview'}
+              </DialogTitle>
+            </div>
+            <DialogDescription className="my-3 text-sm text-slate-500">
+              {preview.length} unique recipients · {draft.steps.length} email steps ·{' '}
+              {names[draft.provider]}. Sending follows your configured hours and daily limit.
+            </DialogDescription>
+            {error && (
+              <p role="alert" className="mb-3 text-sm text-red-600">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="mb-3 text-sm text-emerald-600">
+                {notice}
+              </p>
+            )}
+            <select
+              aria-label="Preview recipient"
+              className={input}
+              value={previewIndex}
+              onChange={(e) => setPreviewIndex(Number(e.target.value))}
+            >
+              {preview.map((item, i) => (
+                <option key={item.recipient.email} value={i}>
+                  {item.recipient.email}
+                </option>
+              ))}
+            </select>
+            <div className="my-4 space-y-4">
+              {preview[previewIndex]?.steps.map((step, i) => (
+                <article key={i} className="rounded-xl border p-4 dark:border-slate-700">
+                  <p className="text-xs text-slate-500">Email {i + 1}</p>
+                  <h3 className="mt-1 font-semibold">{step.subject}</h3>
+                  <p className="mt-3 whitespace-pre-wrap break-words text-sm">{step.body}</p>
+                </article>
+              ))}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() => void run(() => action('test'))}
+              >
+                Send test to myself
+              </button>
+              {reviewLaunch && (
+                <button
+                  className={primary}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await action('launch');
+                      setPreview(null);
+                    })
+                  }
+                >
+                  <Play size={15} />
+                  Launch sequence
+                </button>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
 }

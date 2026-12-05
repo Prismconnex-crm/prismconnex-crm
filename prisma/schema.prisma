@@ -154,6 +154,7 @@ model Workspace {
   leadNotes   LeadNote[]
   deals       Deal[]
   sequences   Sequence[]
+  sequenceSuppressions SequenceSuppression[]
   tasks       Task[]
   imports     ImportJob[]
   exports     ExportJob[]
@@ -629,12 +630,53 @@ model Sequence {
   workspaceId String
   name        String
   status      String   @default("draft")
+  config      Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   steps       SequenceStep[]
   enrollments SequenceEnrollment[]
+  recipients  SequenceRecipient[]
+}
+
+/// Durable email workflow; legacy enrollments remain unchanged.
+model SequenceRecipient {
+  id          String @id
+  sequenceId  String
+  workspaceId String
+  data        Json
+  status      String @default("active")
+  stepIndex   Int @default(0)
+  nextAt      DateTime
+  startedAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  note        String?
+  sequence    Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  attempts    SequenceAttempt[]
+  @@index([status, nextAt])
+  @@index([sequenceId])
+}
+
+model SequenceAttempt {
+  id          String @id
+  recipientId String
+  stepIndex   Int
+  status      String
+  tries       Int @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  note        String?
+  recipient   SequenceRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  @@unique([recipientId, stepIndex])
+}
+
+model SequenceSuppression {
+  workspaceId String
+  email       String
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([workspaceId, email])
 }
 
 model SequenceStep {
