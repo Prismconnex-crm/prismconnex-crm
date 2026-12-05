@@ -54,8 +54,13 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || 'Could not complete this action');
+  // Gateways can answer with an HTML error page; never surface a JSON parse error.
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null)
+    throw new Error(
+      data?.error?.message ||
+        `Could not complete this action (HTTP ${response.status}). Refresh to check whether it took effect.`
+    );
   return data;
 }
 const displayDate = (value: string) => new Date(value).toLocaleString();
@@ -158,11 +163,11 @@ export function SequenceSection() {
     await refreshIndex();
     setNotice('Draft saved.');
   }
-  async function action(name: string, recipientId?: string) {
+  async function action(name: string, recipientId?: string, previewIndex?: number) {
     if (!detail) return;
     const response = await api<{ result: SequenceRecord | null }>(
       `/api/sequences/${detail.sequence.id}/actions`,
-      { method: 'POST', body: JSON.stringify({ action: name, recipientId }) }
+      { method: 'POST', body: JSON.stringify({ action: name, recipientId, previewIndex }) }
     );
     if (name === 'duplicate' && response.result) await load(response.result.id);
     else await load(detail.sequence.id);
@@ -831,7 +836,7 @@ export function SequenceSection() {
               <button
                 className={button}
                 disabled={busy}
-                onClick={() => void run(() => action('test'))}
+                onClick={() => void run(() => action('test', undefined, previewIndex))}
               >
                 Send test to myself
               </button>

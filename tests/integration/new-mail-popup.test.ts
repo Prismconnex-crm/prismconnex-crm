@@ -25,6 +25,13 @@ describe("new mail popups", () => {
         const next = detectNewMail(initial.cursor, box([mail("one")]));
         expect(detectNewMail(next.cursor, box([mail("one"), mail("two")])).latest?.id).toBe("two");
     });
+    it("announces a message indexed after a newer one was already seen", () => {
+        const initial = detectNewMail(undefined, box([]));
+        const b = detectNewMail(initial.cursor, box([mail("b", "2026-12-04T10:00:20Z")]));
+        const a = detectNewMail(b.cursor, box([mail("b", "2026-12-04T10:00:20Z"), mail("a", "2026-12-04T10:00:05Z")]));
+        expect(a.latest?.id).toBe("a");
+        expect(detectNewMail(a.cursor, box([mail("b", "2026-12-04T10:00:20Z"), mail("a", "2026-12-04T10:00:05Z")])).latest).toBeNull();
+    });
     it("extracts sender names and falls back to an address", () => {
         expect(senderDisplayName('"Alice Smith" <alice@example.com>')).toBe("Alice Smith");
         expect(senderDisplayName("alice@example.com")).toBe("alice@example.com");

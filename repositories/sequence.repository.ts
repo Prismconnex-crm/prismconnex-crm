@@ -109,7 +109,12 @@ export class SequenceRepository {
       })),
     ];
   }
-  static async resolveRecipients(workspaceId: string, refs: SequenceDraft['recipients']) {
+  /** With dropUnavailable, missing records and invalid emails are skipped instead of rejected. */
+  static async resolveRecipients(
+    workspaceId: string,
+    refs: SequenceDraft['recipients'],
+    { dropUnavailable = false } = {}
+  ) {
     const leadIds = Array.from(new Set(refs.filter((r) => r.kind === 'lead').map((r) => r.id))),
       contactIds = Array.from(new Set(refs.filter((r) => r.kind === 'contact').map((r) => r.id)));
     const [leads, contacts] = await Promise.all([
@@ -122,9 +127,12 @@ export class SequenceRepository {
         select: { id: true, email: true, firstName: true, company: { select: { name: true } } },
       }),
     ]);
-    if (leads.length !== leadIds.length || contacts.length !== contactIds.length)
+    if (
+      !dropUnavailable &&
+      (leads.length !== leadIds.length || contacts.length !== contactIds.length)
+    )
       throw new BadRequestError('Some recipients are missing or do not belong to this workspace');
-    const recipients = [
+    const all = [
       ...leads.map((r) => ({
         kind: 'lead' as const,
         sourceId: r.id,
@@ -140,17 +148,15 @@ export class SequenceRepository {
         companyName: r.company?.name || '',
       })),
     ];
-    if (
-      recipients.some(
-        (r) =>
-          !z
-            .string()
-            .email()
-            .max(254)
-            .regex(/^[^\s"\\]+$/)
-            .safeParse(r.email).success
-      )
-    )
+    const validEmail = (email: string) =>
+      z
+        .string()
+        .email()
+        .max(254)
+        .regex(/^[^\s"\\]+$/)
+        .safeParse(email).success;
+    const recipients = dropUnavailable ? all.filter((r) => validEmail(r.email)) : all;
+    if (recipients.some((r) => !validEmail(r.email)))
       throw new BadRequestError('Every selected recipient needs a valid email address');
     return deduplicateRecipients(recipients);
   }

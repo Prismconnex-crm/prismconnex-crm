@@ -101,14 +101,28 @@ export class SequenceService {
       );
     }
   }
-  static async action(tenant: TenantContext, id: string, action: string, recipientId?: string) {
+  static async action(
+    tenant: TenantContext,
+    id: string,
+    action: string,
+    recipientId?: string,
+    options: { previewIndex?: number } = {}
+  ) {
     const sequence = await this.owned(tenant, id);
     if (action === 'preview') return this.preview(tenant, sequence);
-    if (action === 'duplicate')
+    if (action === 'duplicate') {
+      // CRM records deleted (or emptied) since launch must not block the copy.
+      const available = await SequenceRepository.resolveRecipients(
+        tenant.workspaceId,
+        sequence.config.recipients,
+        { dropUnavailable: true }
+      );
       return this.save(tenant, {
         ...sequence.config,
         name: `${sequence.name.slice(0, 110)} (copy)`,
+        recipients: available.map((r) => ({ kind: r.kind, id: r.sourceId })),
       });
+    }
     if (action === 'stop' || action === 'suppress') {
       if (!recipientId) throw new BadRequestError('Select a recipient');
       await SequenceRepository.stop(tenant, id, recipientId, action === 'suppress');
@@ -133,9 +147,10 @@ export class SequenceService {
       throw new BadRequestError('Select at least one CRM recipient for preview and launch');
     const sender = await this.sender(tenant, sequence.config.provider);
     if (action === 'test') {
+      const chosen = preview[options.previewIndex ?? 0] ?? preview[0];
       await this.send(tenant, sequence.config.provider, tenant.email, {
-        ...preview[0].steps[0],
-        subject: `[Test] ${preview[0].steps[0].subject}`,
+        ...chosen.steps[0],
+        subject: `[Test] ${chosen.steps[0].subject}`,
       });
       return null;
     }

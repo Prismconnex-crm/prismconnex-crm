@@ -59,6 +59,22 @@ beforeEach(() => {
   mocks.markSending.mockResolvedValue(true);
 });
 describe('durable sequence dispatch', () => {
+  it('drains several due recipients in one invocation', async () => {
+    mocks.claim.mockReset();
+    mocks.claim
+      .mockResolvedValueOnce(claim)
+      .mockResolvedValueOnce({ ...claim, attemptId: 'b' })
+      .mockResolvedValue(null);
+    const result = await SequenceDispatchService.dispatch();
+    expect(result).toEqual({ processed: 2, enabled: true });
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+  });
+  it('stops claiming once the time budget is spent', async () => {
+    mocks.claim.mockReset();
+    mocks.claim.mockResolvedValue(claim);
+    const result = await SequenceDispatchService.dispatch({ budgetMs: 0 });
+    expect(result).toEqual({ processed: 1, enabled: true });
+  });
   it('stops on incoming mail without sending', async () => {
     mocks.reply.mockResolvedValue(true);
     await SequenceDispatchService.dispatch();

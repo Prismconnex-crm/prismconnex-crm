@@ -20,6 +20,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           'suppress',
         ]),
         recipientId: z.string().max(200).optional(),
+        previewIndex: z.number().int().min(0).max(10_000).optional(),
       })
       .safeParse(await sequenceBody(request));
     if (!parsed.success) throw new BadRequestError('Invalid sequence action');
@@ -27,7 +28,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       tenant,
       params.id,
       parsed.data.action,
-      parsed.data.recipientId
+      parsed.data.recipientId,
+      { previewIndex: parsed.data.previewIndex }
     );
     return jsonOk({ ok: true, result });
   } catch (error) {

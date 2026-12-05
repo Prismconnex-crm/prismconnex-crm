@@ -7,11 +7,28 @@ import { renderStep } from '@/lib/sequences/workflow';
 import { NotificationService } from '@/services/notification.service';
 
 export class SequenceDispatchService {
-  static async dispatch() {
+  /**
+   * Drains due recipients until none is left or the time budget is spent.
+   * The budget stays well under the route's maxDuration (120 s) and under the
+   * one-minute schedule, so ticks rarely overlap; overlapping workers are still
+   * safe because every claim is an atomic reservation.
+   */
+  static async dispatch({ budgetMs = 50_000, maxClaims = 200 } = {}) {
     if (!sequenceDispatcherEnabled()) return { processed: 0, enabled: false };
-    // One reservation per invocation bounds provider work. Schedule once a minute.
+    const started = Date.now();
+    let processed = 0;
+    while (processed < maxClaims) {
+      if (!(await this.dispatchOne())) break;
+      processed++;
+      if (Date.now() - started >= budgetMs) break;
+    }
+    return { processed, enabled: true };
+  }
+
+  /** Claims and handles one due recipient; false when nothing is due. */
+  private static async dispatchOne(): Promise<boolean> {
     const claim = await SequenceRepository.claim();
-    if (!claim) return { processed: 0, enabled: true };
+    if (!claim) return false;
     const { sequence, recipient } = claim;
     const tenant = await SequenceRepository.ownerTenant(sequence);
     if (!tenant || !hasPermission(tenant.role, Role.SALES_REP)) {
@@ -20,7 +37,7 @@ export class SequenceDispatchService {
         'review',
         'Sequence owner no longer has permission to send'
       );
-      return { processed: 1, enabled: true };
+      return true;
     }
     let message: { subject: string; body: string };
     try {
@@ -34,7 +51,7 @@ export class SequenceDispatchService {
           'review',
           'Connected sender changed after launch. Duplicate this sequence to use the new account.'
         );
-        return { processed: 1, enabled: true };
+        return true;
       }
       message = renderStep(
         sequence.config.steps[recipient.stepIndex],
@@ -67,7 +84,7 @@ export class SequenceDispatchService {
           description: `Incoming mail from ${recipient.data.email}. Further emails in ${sequence.name} have stopped.`,
           href: '/app/sequences',
         }).catch(() => undefined);
-        return { processed: 1, enabled: true };
+        return true;
       }
     } catch {
       await SequenceRepository.finish(
@@ -75,7 +92,7 @@ export class SequenceDispatchService {
         claim.tries < 3 ? 'retry' : 'review',
         'Could not verify the mailbox, recipient, or reply status. No email was sent.'
       );
-      return { processed: 1, enabled: true };
+      return true;
     }
     if (!(await SequenceRepository.markSending(claim))) {
       await SequenceRepository.finish(
@@ -83,7 +100,7 @@ export class SequenceDispatchService {
         'retry',
         'Sequence paused or recipient stopped before sending'
       );
-      return { processed: 1, enabled: true };
+      return true;
     }
     try {
       await SequenceService.send(tenant, sequence.config.provider, recipient.data.email, message);
@@ -97,7 +114,7 @@ export class SequenceDispatchService {
           ? 'Provider rate limit; send deferred'
           : "Send result is uncertain. Check the sender's Sent folder. This email will not be retried automatically."
       );
-      return { processed: 1, enabled: true };
+      return true;
     }
     // A database failure here must leave the reservation for review, never resend.
     await SequenceRepository.finish(
@@ -105,6 +122,6 @@ export class SequenceDispatchService {
       'accepted',
       'Accepted by the email provider; delivery is not confirmed.'
     );
-    return { processed: 1, enabled: true };
+    return true;
   }
 }

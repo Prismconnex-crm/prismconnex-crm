@@ -103,6 +103,36 @@ describe('sequence service boundaries', () => {
     expect(mocks.launch).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });
+  it('duplicates even when an original recipient was deleted', async () => {
+    mocks.get.mockResolvedValue({
+      id: 's1',
+      name: 'Followup',
+      status: 'active',
+      config: { ...config, recipients: [{ kind: 'lead', id: 'l1' }, { kind: 'lead', id: 'gone' }] },
+    });
+    await SequenceService.action(tenant, 's1', 'duplicate');
+    expect(mocks.resolveRecipients).toHaveBeenCalledWith(
+      'w1',
+      [{ kind: 'lead', id: 'l1' }, { kind: 'lead', id: 'gone' }],
+      { dropUnavailable: true }
+    );
+    expect(mocks.save).toHaveBeenCalledWith(
+      tenant,
+      expect.objectContaining({ recipients: [{ kind: 'lead', id: 'l1' }] }),
+      undefined
+    );
+  });
+  it('sends the test for the recipient chosen in the preview', async () => {
+    mocks.resolveRecipients.mockResolvedValue([
+      { email: 'ana@example.com', firstName: 'Ana', companyName: '', kind: 'lead', sourceId: 'l1' },
+      { email: 'bo@example.com', firstName: 'Bo', companyName: '', kind: 'lead', sourceId: 'l2' },
+    ]);
+    await SequenceService.action(tenant, 's1', 'test', undefined, { previewIndex: 1 });
+    expect(mocks.send).toHaveBeenCalledWith(
+      tenant,
+      expect.objectContaining({ subject: '[Test] Hi Bo' })
+    );
+  });
   it("sends tests only to the current user's own email", async () => {
     await SequenceService.action(tenant, 's1', 'test');
     expect(mocks.send).toHaveBeenCalledWith(

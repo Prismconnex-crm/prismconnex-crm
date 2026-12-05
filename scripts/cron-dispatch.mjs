@@ -9,7 +9,13 @@
 // Env (.env): CRON_SECRET (required), DISPATCH_BASE_URL or APP_URL
 // (default http://localhost:3000). Ticks never overlap: the next one starts
 // 60 s after the previous tick finished.
-import 'dotenv/config';
+// Node's built-in loader (>= 20.12); dotenv is not a project dependency.
+// Variables already set in the environment win over .env.
+try {
+  process.loadEnvFile('.env');
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
 
 const INTERVAL_MS = 60_000;
 const TIMEOUT_MS = 130_000; // dispatch routes allow up to 120 s
