@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   sender: vi.fn(),
   send: vi.fn(),
   reply: vi.fn(),
+  graph: vi.fn(),
 }));
 vi.mock('@/repositories/sequence.repository', () => ({ SequenceRepository: mocks }));
 vi.mock('@/services/sequence.service', () => ({
@@ -22,6 +23,7 @@ vi.mock('@/services/outlook-integration.service', () => ({
 vi.mock('@/services/notification.service', () => ({
   NotificationService: { createSystem: vi.fn().mockResolvedValue(null) },
 }));
+vi.mock('@/services/sequence-graph-runner', () => ({ SequenceGraphRunner: { dispatchOne: mocks.graph } }));
 import { SequenceDispatchService } from '@/services/sequence-dispatch.service';
 const claim = {
   sequence: {
@@ -47,6 +49,8 @@ const claim = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.graph.mockReset();
+  mocks.graph.mockResolvedValue(false);
   mocks.claim.mockResolvedValueOnce(claim).mockResolvedValue(null);
   mocks.ownerTenant.mockResolvedValue({
     workspaceId: 'w',
@@ -113,5 +117,22 @@ describe('durable sequence dispatch', () => {
     mocks.send.mockResolvedValue({ id: 'mail' });
     await SequenceDispatchService.dispatch();
     expect(mocks.finish).toHaveBeenCalledWith(claim, 'accepted', expect.any(String));
+  });
+
+  it('drains graph recipients alongside linear ones', async () => {
+    mocks.claim.mockReset();
+    mocks.claim.mockResolvedValue(null);
+    mocks.graph.mockReset();
+    mocks.graph.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValue(false);
+    const out = await SequenceDispatchService.dispatch();
+    expect(out.processed).toBe(2);
+    expect(mocks.graph).toHaveBeenCalledTimes(3);
+  });
+
+  it('a failing graph claim (e.g. migration not applied) never stops linear sending', async () => {
+    mocks.graph.mockReset();
+    mocks.graph.mockRejectedValue(new Error('column "version" does not exist'));
+    await expect(SequenceDispatchService.dispatch()).resolves.toMatchObject({ enabled: true });
+    expect(mocks.claim).toHaveBeenCalled();
   });
 });

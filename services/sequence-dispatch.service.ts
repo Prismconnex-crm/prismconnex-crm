@@ -5,6 +5,7 @@ import { OutlookIntegrationService } from '@/services/outlook-integration.servic
 import { hasPermission, Role } from '@/lib/rbac/authorize';
 import { renderStep } from '@/lib/sequences/workflow';
 import { NotificationService } from '@/services/notification.service';
+import { SequenceGraphRunner } from '@/services/sequence-graph-runner';
 
 export class SequenceDispatchService {
   /**
@@ -17,9 +18,19 @@ export class SequenceDispatchService {
     if (!sequenceDispatcherEnabled()) return { processed: 0, enabled: false };
     const started = Date.now();
     let processed = 0;
-    while (processed < maxClaims) {
-      if (!(await this.dispatchOne())) break;
-      processed++;
+    // Linear and graph recipients take turns so neither starves the other.
+    let linear = true;
+    let graph = true;
+    while (processed < maxClaims && (linear || graph)) {
+      if (linear) {
+        linear = await this.dispatchOne();
+        if (linear) processed++;
+      }
+      if (graph && processed < maxClaims) {
+        // Before the graph migration is applied this fails; linear sending carries on.
+        graph = await Promise.resolve().then(() => SequenceGraphRunner.dispatchOne()).then(Boolean, () => false);
+        if (graph) processed++;
+      }
       if (Date.now() - started >= budgetMs) break;
     }
     return { processed, enabled: true };
