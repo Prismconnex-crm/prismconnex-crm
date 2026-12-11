@@ -1,38 +1,105 @@
 # Automation setup and use
 
-Automation supports three workspace rules: new lead alerts, lead assignment alerts, and due lead follow-up reminders. Rules send in-app notifications through the existing bell/popup system. They do not send email, change lead ownership, or start Sequence Studio campaigns.
+Automation is a visual **trigger → condition → action** workflow engine at `/app/automation` (sidebar → Automation). Rules are drawn on a React Flow canvas, versioned, and executed **on the server** by the protected scheduler. Nothing depends on a browser staying open.
 
-## Deployment
+Design: `docs/superpowers/specs/2026-12-11-automation-builder-design.md`. Plan: `docs/superpowers/plans/2026-12-11-automation-builder.md`.
 
-1. Review `prisma/migrations/20261208120000_automation_rules/migration.sql`. It creates AutomationRule and AutomationRun, indexes, constraints and RLS. It does not modify existing lead, audit, sequence or notification records. Obtain administrator approval before applying it to the hosted database. Do not run a broad migration deployment against the existing drifted database without reviewing other pending migrations.
-2. Apply the reviewed migration through the project's controlled migration process and record its migration status. Runtime access uses parameterized SQL, so this change does not need Prisma client generation before use. `prisma/schema.prisma` includes the models for future generation.
-3. Confirm the existing Lead and AuditLog schema matches the application. The previously diagnosed missing AuditLog entity/entityId/createdAt columns are a separate repair; the Automation migration does not repair them. Lead events are queued only after the lead's audit entry succeeds.
-4. Restart the app if needed. Open `/app/automation`. Before the tables exist, the page shows a setup message rather than fake active rules. Existing lead notifications continue through their original path.
-5. Configure `CRON_SECRET` on the server and the same value in the scheduler environment. Keep it private. The local dispatch script loads `.env`; if the app overrides this value in `.env.local`, the scheduler environment must use the matching value. Set `DISPATCH_BASE_URL` to the running app if it is not `http://localhost:3000`.
-6. With the app running, start only the automation worker:
+## 1. Apply the database migration (needs administrator approval)
 
-   ```powershell
-   npm run cron:dispatch -- --automations-only
-   ```
+The engine needs migration `prisma/migrations/20261211200000_automation_engine/migration.sql`. It replaces the earlier, never-applied `20261208120000_automation_rules`. It is **additive only**:
 
-   Use `--once` for one tick. The process checks every minute without overlapping its own ticks. It must remain running for local reminders. For hosted deployments, schedule an authenticated `POST /api/automations/dispatch` every minute with `Authorization: Bearer <CRON_SECRET>`. Do not place this secret in client code. Enabling a rule in the UI does not start a scheduler. This development change does not install or start a background service.
+- new tables `AutomationRule`, `AutomationRuleVersion`, `AutomationExecution`, `AutomationExecutionLog` and `ScheduledJob`, with RLS enabled and anon/authenticated access revoked;
+- two nullable columns on `"Task"` (`leadId`, `source`) and one index.
 
-The existing combined script also accepts `--automations` to add automation to Sequence Studio dispatch. Use `--automations-only` when you do not intend to process sequences. No worker was started during implementation.
+It changes or deletes no existing rows.
 
-## Using the tab
+The database is a shared Supabase instance whose migration history has diverged: other branches applied migrations that have no local file. **Do not run a blind `migrate deploy`.**
 
-- Workspace administrators can choose a template, name it, optionally filter by lead status/source, preview a sample, and save it as draft, active or paused. Other members have read-only access.
-- Only one rule per trigger is allowed. Use Edit to change it. Draft rules leave default creation/assignment alerts intact; active rules replace them and paused rules suppress them. Deleting restores the default alert behavior and keeps run history.
-- Follow-up rules include overdue leads and exclude converted, lost and unassigned leads. The owner receives one reminder per follow-up timestamp. Changing the owner or follow-up timestamp creates a distinct eligible event. Existing task/meeting reminders remain separate.
-- The preview uses a sample assigned lead and overdue date. It tests conditions only, sends nothing, ignores enabled/paused state, and does not create a run. Real execution also checks recipient membership and notification preferences.
-- Run history shows the latest 100 runs and attempt counts. Summary counters cover all history. Success means the in-app notification was saved (or already existed), not that the user saw it. Notification popups use the existing 90-second setting.
+1. Run `npx prisma migrate status`. Confirm that `20261211200000_automation_engine` is the only migration it lists as not applied. If it lists any other local migration, review that migration first.
+2. Once the owner has approved, run `npx prisma migrate deploy` (it uses `DIRECT_URL`, port 5432). Never use `db push`, `migrate dev` or `migrate reset`.
+3. Run `npx prisma migrate status` again to confirm.
+4. Stop the dev server, run `npx prisma generate`, then start the server again. Generation fails with `EPERM` while `next dev` holds the engine DLL. The automation code uses raw SQL, so it works without regenerating, but other code benefits from fresh types.
 
-## Execution and limits
+Before the migration is applied, the Automation page shows a "database update" message, and lead saves plus the default lead notifications keep working.
 
-Lead create/owner-change events are persisted for active matching rules. The worker selects up to 100 due reminders and processes up to 25 runs each tick. A unique workspace/event key and the notification event key prevent duplicate delivery. Workers claim runs atomically with a five-minute lease and retry failures up to three attempts, waiting at least a minute between failed attempts. Run history keeps sanitized failure messages; database details and credentials are not exposed.
+## 2. Run the scheduler
 
-Before sending, the worker rechecks the rule version, workspace-scoped lead, current owner, follow-up date, conditions and recipient preferences. Edits, pauses or deletion skip runs from an older version; already executing actions may finish. Rules are soft-deleted and recreation reuses their identity to preserve deduplication. Notifications cleared from the bell do not return on retry.
+Executions, delays, retries, schedule triggers and follow-up scans all run when `POST /api/automations/dispatch` is called with `Authorization: Bearer $CRON_SECRET`. Each tick runs for about 50 s and handles at most 200 executions.
 
-Missing Automation tables preserve the existing lead alert without blocking a lead save. Other lookup/enqueue failures suppress the fallback and log a sanitized warning, so a paused rule or in-app-only action cannot be bypassed. A lead event lost before its run is persisted is not backfilled. Due follow-ups are scanned from current lead data. No browser polling is used to execute automations, and no external mail provider is required.
+- **Locally:** keep `npm run dev` running, then in a second terminal run `npm run cron:dispatch -- --automations-only`. To process Sequence Studio as well, use `--automations` instead. `--once` runs a single tick. The script reads `CRON_SECRET` and `DISPATCH_BASE_URL` (default `http://localhost:3000`) from `.env`.
+- **Hosted:** schedule the same authenticated POST every minute, for example with Vercel Cron, Supabase `pg_cron` plus `pg_net`, or GitHub Actions. The route allows 120 s. Keep the secret server-side only.
 
-Concurrent edits and toggles require the rule revision originally viewed and return a conflict instead of overwriting another administrator's changes. A reminder skipped because the rule or lead changed can be queued again when it qualifies. Reminders skipped for notification preferences or removed membership remain skipped for that due date/owner; changing the follow-up date creates a new event. Delivered reminders are never requeued. Membership and preferences are checked in the notification insert transaction, with row locks to protect concurrent removal/changes.
+Activating a rule does not start a scheduler. Until something calls the dispatch route, executions stay `pending`.
+
+## 3. Using the builder
+
+| Tab | What it shows |
+|-----|---------------|
+| Overview | Real counts from `AutomationExecution` (active rules, succeeded, failed, waiting, awaiting approval, success rate), plus a searchable, filterable rules table with last success and next run |
+| Builder | Palette (drag, or press +), canvas (zoom, pan, mini-map, Backspace/Delete removes the selection), step inspector, validation drawer, toolbar (Save draft, Test run, Activate / Publish changes, Pause / Resume, Duplicate, Versions, Delete) |
+| Templates | New Lead Alert, Lead Scoring, Automatic Lead Assignment, Inactive Lead Re-engagement and Deal Creation. Event Outreach, Meeting Follow-up, Prospect Reply Notification and Post-event Follow-up are marked "later update" |
+| Executions | Filter by rule and status, open the step log, approve or reject waiting steps, retry failed runs |
+
+**Who can do what.** Only workspace **ADMIN**s create, edit, activate, approve and retry. Every other member gets a read-only view.
+
+**Triggers:**
+- new lead
+- lead assigned
+- lead status changed (optional from/to)
+- lead score changed (optional threshold crossed upward)
+- follow-up due
+- deal created
+- scheduled (daily or weekly at HH:MM in a timezone; each run checks up to 500 leads, least recently updated first)
+
+Every trigger can carry an entry filter.
+
+**Logic:**
+- **If / else:** AND/OR rule groups on status, score, source, owner, job title, company, country, days since update, and has email. Country is empty until the Event Graph slice fills it.
+- **Wait:** minutes, hours or days.
+
+**Actions:**
+- in-app notification
+- internal email
+- email the lead (through the **rule publisher's** connected Gmail, Outlook or Microsoft 365 account; no new OAuth connection is created)
+- create task (linked to the lead)
+- assign lead (a fixed member, or round-robin over SALES_REP and ADMIN members)
+- change status
+- update fields
+- calculate score (base + matching rules, kept between 0 and 100)
+- create deal (converts the lead)
+- call one of the workspace's signed webhooks
+- stop
+
+Triggers and actions for sequences, replies, opens and clicks, meetings and events appear disabled in the palette until those slices ship.
+
+**Personalisation.** Use `{{FirstName}} {{LastName}} {{FullName}} {{CompanyName}} {{JobTitle}} {{Industry}} {{EventName}} {{EventDate}} {{Location}} {{SalesRepName}}`, with per-step fallback values. If a variable has no value and no fallback, the step fails with an explanation. It never sends "Hi ,".
+
+**Approvals.** "Email the lead", "Call webhook", "Create deal" and "Assign lead" have a *Require approval* toggle. It is on by default for email and webhook. A run that reaches a gated step waits as `awaiting_approval`, the publisher receives an in-app notification, and an admin approves or rejects the step in Executions.
+
+**Versions.** Saving changes only the draft. **Activate / Publish changes** validates the workflow, snapshots it as the next version and makes that version live. Running and waiting executions keep the version they started with. Versions → Restore copies an old version back into the draft.
+
+**Test run.** This simulates the saved draft against a real lead you pick. Every action reports "Would …", waits are skipped, and nothing is written or sent.
+
+**Re-enrollment** (Settings): once per lead ever, again after N days, or every time the trigger fires.
+
+## 4. Reliability guarantees
+
+- **One execution per rule per event.** A unique key `(workspaceId, ruleId, eventKey)` enforces this.
+- **Claims.** Executions are claimed with `FOR UPDATE SKIP LOCKED` and a 5-minute lease, so overlapping workers are safe.
+- **Steps run at most once.** Each action first claims its `AutomationExecutionLog` row. A step that succeeded is never repeated. If a worker crashes mid-step, that step is not re-run.
+- **Retries.** Failures marked retryable back off 1, 5 and then 30 minutes, with at most 3 attempts. Validation problems, a deleted lead, a disconnected mailbox or a missing endpoint fail immediately with a clear message.
+- **Uncertain sends.** If the provider failed after the send was attempted, the step is logged as `uncertain`. It is never resent, even on a manual retry: check the sender's Sent folder.
+- **Loop prevention.** Changes made by automations carry a causal chain. A rule never re-enters for the same lead within its own chain, and chains stop at depth 3.
+- **Pause and delete.** Pausing holds queued runs and cancels future schedule occurrences; resuming books the next one. Deleting soft-deletes the rule, cancels its open runs and keeps their history.
+- **Default lead alerts.** An *active or paused* rule on `lead.created` or `lead.assigned` replaces the default lead notification. With no such rule, the default alert still fires, using the same event keys as before.
+
+## 5. Manual test checklist
+
+1. Apply the migration (section 1), then sign in as an ADMIN and open `http://localhost:3000/app/automation`.
+2. Templates → **New Lead Alert** → Customize → **Activate**. The status shows `active v1`.
+3. Start the scheduler (section 2). Create a lead in Leads. Within a minute, Executions shows a `succeeded` run, its log shows "Notification sent", and the bell shows the alert.
+4. Builder: drag a **Wait** between two steps. Connecting an action to two next steps, or creating a loop, is refused with a message. Problems are listed in the validation drawer and clicking one selects the step.
+5. Templates → **Inactive Lead Re-engagement**. Its email step needs approval. Activate it, then use **Test run** on a lead: every step says "Would …".
+6. When a real run reaches the email step, Executions shows `awaiting approval`. Approve it to send from your connected mailbox, or reject it to cancel.
+7. Pause a rule and create a lead. The run stays queued. Resume, and it runs on the next tick.
+8. Sign in as a VIEWER or SALES_REP. The builder is read-only and approve/retry are hidden. The API returns 403 for writes.
