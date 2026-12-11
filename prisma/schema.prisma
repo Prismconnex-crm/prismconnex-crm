@@ -515,12 +515,33 @@ model ExhibitorContact {
   seniority          String?
   industry           String?
   companySize        Int?
+  /// Public page the contact was read from (source "website"); null for provider imports.
+  sourcePage         String?
+  /// "personal" for an individual's published address; null when there is no email.
+  emailType          String?
+  /// No usable personal email yet: candidate for later enrichment.
+  needsEnrichment    Boolean? // null = not assessed (rows from before website discovery); true = no published email
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@unique([exhibitorId, source, externalId])
   @@index([exhibitorId])
   @@index([exhibitorId, linkedinKey])
+}
+
+/// Company mailboxes (info@, sales@ …) published on an exhibitor's own website.
+/// Kept apart from people: they are not contacts and never fill a person's email.
+model ExhibitorCompanyEmail {
+  id          String   @id @default(cuid())
+  exhibitorId String // -> EventExhibitor.id
+  email       String
+  source      String // e.g. "website"
+  sourcePage  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([exhibitorId, email])
+  @@index([exhibitorId])
 }
 
 // Employee/contact records for a DiscoveryCompany, shown in the People page's

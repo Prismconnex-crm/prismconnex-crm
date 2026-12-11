@@ -1,10 +1,10 @@
 import { prisma } from "@/lib/db/prisma";
 import { alwaysShowContactIcons, getCompanyContacts, type CompanyContact } from "@/lib/companies/company-contacts";
 import { prospeoTargetFor } from "@/lib/prospeo/pilot";
-import { listProspeoContacts } from "@/lib/prospeo/service";
-import { contactListKey } from "@/lib/contact-lists/contact-key";
+import { listExhibitorContacts } from "@/lib/prospeo/service";
 import { findShowEventsBySlug } from "@/lib/find-shows/catalog";
 import { ContactRevealService } from "@/services/contact-reveal.service";
+import { contactListKey } from "@/lib/contact-lists/contact-key";
 
 
 /**
@@ -143,9 +143,10 @@ export async function loadExhibitorProfile(id: string, viewer: ExhibitorProfileV
     }
   }
 
-  // Imported Prospeo people (pilot exhibitors only; other exhibitors skip the query).
-  const prospeoContacts: CompanyContact[] = prospeoTargetFor(exhibitor.id)
-    ? (await listProspeoContacts(exhibitor.id)).map((row) => ({
+  // Imported people from every source in ExhibitorContact: Prospeo (pilot panel,
+  // npm run prospeo:batch) and the free website discovery (npm run
+  // contacts:discover). Indexed on exhibitorId; [] when there are none.
+  const prospeoContacts: CompanyContact[] = (await listExhibitorContacts(exhibitor.id)).map((row) => ({
         fullName: row.fullName ?? "",
         company: row.companyName,
         jobTitle: row.jobTitle,
@@ -156,8 +157,7 @@ export async function loadExhibitorProfile(id: string, viewer: ExhibitorProfileV
         companyLinkedInUrl: row.companyLinkedInUrl,
         emailStatus: row.emailStatus,
         mobileStatus: row.mobileStatus,
-      }))
-    : [];
+      }));
 
   const contacts = getCompanyContacts(domain, exhibitor, prospeoContacts);
 
