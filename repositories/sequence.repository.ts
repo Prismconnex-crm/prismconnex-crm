@@ -17,6 +17,7 @@ import {
   utcDatabaseTimestamp,
 } from '@/lib/sequences/workflow';
 import { z } from 'zod';
+import { SequenceGraphRepository } from '@/repositories/sequence-graph.repository';
 
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 export type SequenceClaim = {
@@ -219,7 +220,7 @@ export class SequenceRepository {
     if (to === 'active') await this.reconcile(tenant.workspaceId);
   }
   static async reconcile(workspaceId: string) {
-    await prisma.$executeRaw`UPDATE "Sequence" s SET status='completed',"updatedAt"=CURRENT_TIMESTAMP WHERE s."workspaceId"=${workspaceId} AND s.status='active' AND s.config IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "SequenceRecipient" r WHERE r."sequenceId"=s.id AND r.status IN ('active','processing','review'))`;
+    await prisma.$executeRaw`UPDATE "Sequence" s SET status='completed',"updatedAt"=CURRENT_TIMESTAMP WHERE s."workspaceId"=${workspaceId} AND s.status='active' AND s.config IS NOT NULL AND s.config->>'mode' IS DISTINCT FROM 'graph' AND NOT EXISTS (SELECT 1 FROM "SequenceRecipient" r WHERE r."sequenceId"=s.id AND r.status IN ('active','processing','review'))`;
   }
   static async stop(
     tenant: TenantContext,
@@ -237,7 +238,7 @@ export class SequenceRepository {
         await tx.$executeRaw`UPDATE "SequenceRecipient" SET "status"='stopped',"note"='Suppressed across workspace sequences',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${tenant.workspaceId} AND "data"->>'email'=${rows[0].data.email} AND "status" IN ('active','processing','review')`;
       } else
         await tx.$executeRaw`UPDATE "SequenceRecipient" SET "status"='stopped',"note"='Stopped by sequence owner',"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${recipientId} AND "workspaceId"=${tenant.workspaceId}`;
-      await tx.$executeRaw`UPDATE "Sequence" s SET status='completed',"updatedAt"=CURRENT_TIMESTAMP WHERE s."workspaceId"=${tenant.workspaceId} AND s.status IN ('active','paused') AND s.config IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "SequenceRecipient" r WHERE r."sequenceId"=s.id AND r.status IN ('active','processing','review'))`;
+      await tx.$executeRaw`UPDATE "Sequence" s SET status='completed',"updatedAt"=CURRENT_TIMESTAMP WHERE s."workspaceId"=${tenant.workspaceId} AND s.status IN ('active','paused') AND s.config IS NOT NULL AND s.config->>'mode' IS DISTINCT FROM 'graph' AND NOT EXISTS (SELECT 1 FROM "SequenceRecipient" r WHERE r."sequenceId"=s.id AND r.status IN ('active','processing','review'))`;
     });
   }
   static async ownerTenant(sequence: SequenceRecord): Promise<TenantContext | null> {
@@ -259,14 +260,14 @@ export class SequenceRepository {
       async (tx) => {
         // Serializes short reservations across workers, not network requests.
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(1936024945)::text`;
-        await tx.$executeRaw`UPDATE "SequenceRecipient" SET "status"='review',"note"='Worker interrupted. Check Sent mail before taking further action.',"updatedAt"=CURRENT_TIMESTAMP WHERE "status"='processing' AND "updatedAt"<CURRENT_TIMESTAMP-INTERVAL '5 minutes'`;
+        await tx.$executeRaw`UPDATE "SequenceRecipient" r SET "status"='review',"note"='Worker interrupted. Check Sent mail before taking further action.',"updatedAt"=CURRENT_TIMESTAMP WHERE r."status"='processing' AND r."updatedAt"<CURRENT_TIMESTAMP-INTERVAL '5 minutes' AND NOT EXISTS (SELECT 1 FROM "Sequence" s WHERE s.id=r."sequenceId" AND s.config->>'mode'='graph')`;
         // Reconcile on every tick, including idle ticks. Concurrent final sends may
         // each have seen the other's uncommitted processing state when finishing.
-        await tx.$executeRaw`UPDATE "Sequence" s SET status='completed',"updatedAt"=CURRENT_TIMESTAMP WHERE s.status IN ('active','paused') AND s.config IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "SequenceRecipient" r WHERE r."sequenceId"=s.id AND r.status IN ('active','processing','review'))`;
+        await tx.$executeRaw`UPDATE "Sequence" s SET status='completed',"updatedAt"=CURRENT_TIMESTAMP WHERE s.status IN ('active','paused') AND s.config IS NOT NULL AND s.config->>'mode' IS DISTINCT FROM 'graph' AND NOT EXISTS (SELECT 1 FROM "SequenceRecipient" r WHERE r."sequenceId"=s.id AND r.status IN ('active','processing','review'))`;
         for (let scanned = 0; scanned < 20; scanned++) {
           const rows = await tx.$queryRaw<
             { recipient: SequenceRecipient; sequence: SequenceRecord }[]
-          >`SELECT row_to_json(r) AS recipient,row_to_json(s) AS sequence FROM "SequenceRecipient" r JOIN "Sequence" s ON s.id=r."sequenceId" AND s."workspaceId"=r."workspaceId" WHERE r.status='active' AND s.status='active' AND r."nextAt"<=CURRENT_TIMESTAMP ORDER BY r."nextAt" LIMIT 1 FOR UPDATE OF r SKIP LOCKED`;
+          >`SELECT row_to_json(r) AS recipient,row_to_json(s) AS sequence FROM "SequenceRecipient" r JOIN "Sequence" s ON s.id=r."sequenceId" AND s."workspaceId"=r."workspaceId" WHERE r.status='active' AND s.status='active' AND s.config->>'mode' IS DISTINCT FROM 'graph' AND r."nextAt"<=CURRENT_TIMESTAMP ORDER BY r."nextAt" LIMIT 1 FOR UPDATE OF r SKIP LOCKED`;
           if (!rows[0]) return null;
           const { sequence, recipient } = json(rows[0]);
           recipient.startedAt = utcDatabaseTimestamp(recipient.startedAt);
@@ -280,7 +281,10 @@ export class SequenceRepository {
           const count = await tx.$queryRaw<
             { count: number }[]
           >`SELECT count(*)::int AS count FROM "SequenceAttempt" a JOIN "SequenceRecipient" r ON r.id=a."recipientId" JOIN "Sequence" s ON s.id=r."sequenceId" WHERE s."workspaceId"=${sequence.workspaceId} AND s."config"->>'ownerId'=${sequence.config.ownerId} AND s."config"->>'provider'=${sequence.config.provider} AND a."updatedAt">CURRENT_TIMESTAMP-INTERVAL '24 hours' AND a.status IN ('checking','sending','accepted','review')`;
-          if (count[0].count >= sequence.config.dailyLimit) {
+          // Graph-sequence sends share the mailbox limit; separate connection so a
+          // missing table (migration not yet applied) cannot abort this transaction.
+          const graphSent = await SequenceGraphRepository.graphSentToday(sequence.workspaceId, sequence.config.ownerId, sequence.config.provider).catch(() => 0);
+          if (count[0].count + graphSent >= sequence.config.dailyLimit) {
             await tx.$executeRaw`UPDATE "SequenceRecipient" SET "nextAt"=CURRENT_TIMESTAMP+INTERVAL '1 hour',"note"='Daily sender limit reached' WHERE "sequenceId"=${sequence.id} AND status='active' AND "nextAt"<=CURRENT_TIMESTAMP`;
             continue;
           }
