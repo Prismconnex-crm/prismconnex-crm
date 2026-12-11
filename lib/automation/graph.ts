@@ -54,6 +54,16 @@ export function validateGraph(graph: AutomationGraph): { valid: boolean; errors:
     }
   }
 
+  // Settings a draft may leave blank but an active rule needs.
+  for (const node of graph.nodes) {
+    const c = node.config as { endpointId?: string; mode?: string; recipient?: string; assignee?: string; userId?: string };
+    if (node.type === 'webhook' && !c.endpointId) errors.push({ nodeId: node.id, message: 'Choose a webhook endpoint' });
+    const needsUser = (node.type === 'assign_lead' && c.mode === 'user')
+      || ((node.type === 'notify' || node.type === 'internal_email') && c.recipient === 'user')
+      || (node.type === 'create_task' && c.assignee === 'user');
+    if (needsUser && !c.userId) errors.push({ nodeId: node.id, message: 'Choose a team member' });
+  }
+
   // Cycle detection (white/grey/black DFS) from every node, so loops in
   // unreachable islands are reported too.
   const colour = new Map<string, 0 | 1 | 2>();

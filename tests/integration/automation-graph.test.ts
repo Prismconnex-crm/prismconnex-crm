@@ -89,4 +89,14 @@ describe('automation graph validation', () => {
     expect(nextNodeId(g, 'n')).toBeNull();
     expect(triggerOf(g)?.id).toBe('t');
   });
+  it('flags incomplete step settings that block activation but not saving', () => {
+    const hook: AutomationNode = { id: 'w', type: 'webhook', position: p, config: { endpointId: '' } };
+    const assign: AutomationNode = { id: 'a', type: 'assign_lead', position: p, config: { mode: 'user' } };
+    const g = graph([trigger, hook, assign], [{ id: '1', source: 't', target: 'w' }, { id: '2', source: 'w', target: 'a' }]);
+    expect(AutomationGraphSchema.safeParse(g).success).toBe(true);
+    expect(validateGraph(g).errors).toEqual(expect.arrayContaining([
+      { nodeId: 'w', message: 'Choose a webhook endpoint' },
+      { nodeId: 'a', message: 'Choose a team member' },
+    ]));
+  });
 });

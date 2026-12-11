@@ -104,7 +104,7 @@ export const NODE_CONFIG_SCHEMAS = {
   }).strict(),
   score_lead: z.object({ base: z.number().int().min(0).max(100), rules: z.array(ScoreRuleSchema).max(20), ...approval }).strict(),
   create_deal: z.object({ dealName: text(160).min(1), amount: z.number().min(0).max(1e12), fallbacks, ...approval }).strict(),
-  webhook: z.object({ endpointId: id, ...approval }).strict(),
+  webhook: z.object({ endpointId: z.string().max(200), ...approval }).strict(),
   stop: z.object({}).strict(),
 } as const satisfies Record<NodeType, z.ZodType>;
 
