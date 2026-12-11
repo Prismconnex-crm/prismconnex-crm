@@ -49,6 +49,8 @@ export class SequenceService {
     const sequence = await SequenceRepository.get(tenant.workspaceId, id);
     if (sequence.config.ownerId !== tenant.userId)
       throw new ForbiddenError('Only the sequence owner can send or change this sequence.');
+    if ((sequence.config as { mode?: string }).mode === 'graph')
+      throw new BadRequestError('This is a conditional sequence. Open it in the sequence builder.');
     return sequence;
   }
   static async save(tenant: TenantContext, input: unknown, id?: string) {

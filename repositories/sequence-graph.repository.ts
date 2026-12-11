@@ -213,6 +213,25 @@ export class SequenceGraphRepository {
     return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND lower(data->>'email')=${email.trim().toLowerCase()} AND status IN ('active','review')`;
   }
 
+  static async stepStatus(key: RecipientKey, nodeId: string): Promise<string | null> {
+    const rows = await prisma.$queryRaw<{ status: string }[]>`SELECT status FROM "SequenceStepLog" WHERE "workspaceId"=${key.workspaceId} AND "recipientId"=${key.id} AND "enrollment"=${key.enrollment} AND "nodeId"=${nodeId}`;
+    return rows[0]?.status ?? null;
+  }
+
+  /** Owner chose to move past a step (e.g. an uncertain send they checked). */
+  static async markSkipped(key: RecipientKey, node: { id: string; type: string }, message: string) {
+    await prisma.$executeRaw`INSERT INTO "SequenceStepLog" (id,"recipientId","workspaceId","enrollment","nodeId","nodeType",status,message) VALUES (${randomUUID()},${key.id},${key.workspaceId},${key.enrollment},${node.id},${node.type},'skipped',${message}) ON CONFLICT ("recipientId","enrollment","nodeId") DO UPDATE SET status='skipped',message=EXCLUDED.message,"updatedAt"=CURRENT_TIMESTAMP`;
+  }
+
+  /** Soft delete keeps history; open recipients stop so nothing else is sent. */
+  static async softDelete(workspaceId: string, id: string, ownerId: string) {
+    await prisma.$transaction(async (tx) => {
+      const count = await tx.$executeRaw`UPDATE "Sequence" SET status='deleted',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND config->>'mode'='graph' AND config->>'ownerId'=${ownerId} AND status<>'deleted'`;
+      if (!count) throw new NotFoundError('Sequence not found');
+      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence deleted',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','review')`;
+    });
+  }
+
   // ─── History ───────────────────────────────────────────────────────────────
 
   static async history(workspaceId: string, recipientId: string): Promise<StepLogDTO[]> {

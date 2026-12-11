@@ -118,7 +118,7 @@ export const SequenceVersionActionSchema = z.object({
   version: z.number().int().min(1).optional(),
 });
 export const RecipientActionSchema = z.object({
-  action: z.enum(['continue', 'stop']),
+  action: z.enum(['retry', 'skip', 'stop']),
   recipientId: z.string().min(1).max(200),
 });
 export const EnrollSchema = z.object({
