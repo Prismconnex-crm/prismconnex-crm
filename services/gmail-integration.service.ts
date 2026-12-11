@@ -111,6 +111,9 @@ export class GmailIntegrationService {
     static getMessage(tenant: TenantContext, id: string) {
         return this.withToken(tenant, token => MailApi.getMessage(token, id), [GMAIL_READ_SCOPE]);
     }
+    static getMessageSummary(tenant: TenantContext, id: string) {
+        return this.withToken(tenant, token => MailApi.getMessageSummary(token, id), [GMAIL_READ_SCOPE]);
+    }
     static sendMessage(tenant: TenantContext, input: GmailSendInput) {
         return this.withToken(tenant, (token, email) => MailApi.sendMessage(token, input, email || ""), [GMAIL_SEND_SCOPE]);
     }

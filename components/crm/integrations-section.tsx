@@ -654,6 +654,10 @@ function ManualSetupDialog({
     );
 }
 
+function rememberMailReturn() {
+    try { window.sessionStorage.setItem('pcx:mail-oauth-return', 'email'); } catch { /* Optional navigation hint only. */ }
+}
+
 export function IntegrationsSection() {
     const [category, setCategory] = useState<Category>("all");
     const [selectedIntegration, setSelectedIntegration] = useState("calendar");
@@ -678,6 +682,12 @@ export function IntegrationsSection() {
     const zoom = useZoomStatus();
     const refreshZoomStatus = zoom.refresh;
     const [zoomMeetingDialogOpen, setZoomMeetingDialogOpen] = useState(false);
+
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get("category") === "email") {
+            setCategory("email"); setSelectedIntegration("email"); setProviderGridCategory("email");
+        }
+    }, []);
 
     const refreshWebhooks = useCallback(async () => {
         setWebhookLoading(true);
@@ -718,15 +728,21 @@ export function IntegrationsSection() {
     useEffect(() => {
         const outcome = parseCalendarReturn(window.location.search);
         if (!outcome) return;
+        let mailReturn = false;
+        try {
+            mailReturn = window.sessionStorage.getItem('pcx:mail-oauth-return') === 'email';
+            window.sessionStorage.removeItem('pcx:mail-oauth-return');
+        } catch { /* Fall back to the calendar view. */ }
 
         if (outcome.kind === "connected") {
             setBanner({ tone: "success", text: `${CALENDAR_PROVIDER_META[outcome.provider].label} connected.` });
         } else {
             const label = outcome.provider ? `${CALENDAR_PROVIDER_META[outcome.provider].label}: ` : "";
             setBanner({ tone: "error", text: label + calendarErrorMessage(outcome.code) });
-            setDialogOpen(true);
+            if (!mailReturn) setDialogOpen(true);
         }
-        setCategory("calendar");
+        setCategory(mailReturn ? "email" : "calendar");
+        if (mailReturn) { setSelectedIntegration("email"); setProviderGridCategory("email"); }
         window.history.replaceState(null, "", window.location.pathname);
     }, []);
 
@@ -935,6 +951,7 @@ export function IntegrationsSection() {
                 </div>
             </motion.div>
 
+            {providerGridCategory === "email" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm dark:border-indigo-800 dark:bg-indigo-950/30"><div><p className="font-semibold">Use your connected mailbox in Sequence Studio</p><p className="mt-1 text-slate-600 dark:text-slate-300">Sequences need read access to detect replies and send access for follow-ups. For Microsoft, authorize mail first, then enable sending. Calendar access alone is not enough.</p></div><Link href="/app/sequences" className="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700">Open Sequence Studio</Link></div>}
             {banner && (
                 <div
                     role={banner.tone === "error" ? "alert" : "status"}
@@ -1277,6 +1294,7 @@ export function IntegrationsSection() {
                                     const connection = connections.find(item => item.provider === mailProvider);
                                     const connected = connection?.status === "connected";
                                     const hasMailRead = Boolean(connection?.scopes.split(/\s+/).some(scope => scope.toLowerCase().endsWith("mail.read")));
+                                    const hasMailSend = Boolean(connection?.scopes.split(/\s+/).some(scope => scope.toLowerCase().endsWith("mail.send")));
                                     const status = calendar.loading ? "Checking…" : calendar.error || calendar.data?.storageError ? "Connection unavailable" : !config ? "Status unavailable" : !config.configured ? "Credentials needed" : connected ? "Connected" : connection?.status === "expired" || connection?.status === "error" ? "Reconnect needed" : "Not connected";
                                     const connectUrl = `/api/integrations/calendar/${mailProvider}/connect?capability=mail.read`;
                                     return <article key={provider} aria-label={`${provider} connection`} className="flex min-h-[184px] flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/[0.08] dark:bg-[#0B1220]">
@@ -1291,7 +1309,9 @@ export function IntegrationsSection() {
                                         {connection && <p className="mt-3 text-xs text-slate-500">Last mail sync: {formatWhen(connection.lastMailSyncAt)}</p>}
                                         <div className="mt-4 flex flex-wrap gap-2">
                                             {!calendar.loading && config?.configured && !calendar.error && !calendar.data?.storageError && <>
-                                                {connected && hasMailRead ? <><Link href="/app/outlook" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Open Outlook</Link><button disabled={busy !== null} onClick={() => void syncOutlook(mailProvider)} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy === `sync:${mailProvider}` ? "Syncing…" : "Sync Now"}</button></> : <a href={connectUrl} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">{connected ? "Authorize Mail" : connection && connection.status !== "disconnected" ? "Reconnect Outlook" : "Connect Outlook"}</a>}
+                                                {connected && hasMailRead ? <><Link href="/app/outlook" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Open Outlook</Link><button disabled={busy !== null} onClick={() => void syncOutlook(mailProvider)} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy === `sync:${mailProvider}` ? "Syncing…" : "Sync Now"}</button></> : <a href={connectUrl} onClick={rememberMailReturn} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">{connected ? "Authorize Mail" : connection && connection.status !== "disconnected" ? "Reconnect Outlook" : "Connect Outlook"}</a>}
+                                                {connected && hasMailRead && !hasMailSend && <a href={`/api/integrations/calendar/${mailProvider}/connect?capability=mail.send`} onClick={rememberMailReturn} className="rounded-lg border border-indigo-300 px-4 py-2 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Enable sending for sequences</a>}
+                                                {connected && hasMailRead && hasMailSend && <span className="self-center text-xs text-emerald-700 dark:text-emerald-300">Read and send access granted</span>}
                                                 {connected && <button disabled={busy !== null} onClick={() => void runAction(mailProvider, "disconnect")} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">Disconnect</button>}
                                             </>}
                                             <button disabled={calendar.loading} onClick={() => void calendar.refresh()} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">Check connection</button>

@@ -21,6 +21,9 @@ import { TenantContext } from "@/lib/auth/tenant";
 import { authorize, Role } from "@/lib/rbac/authorize";
 import { WebhookService } from "@/services/webhook.service";
 import { NotificationService } from "@/services/notification.service";
+import { AutomationService } from "@/services/automation.service";
+import { eventKey, previewNotification } from "@/lib/automation/rules";
+import type { AutomationLead } from "@/models/automation";
 
 type Person = { id: string; name: string | null; email: string } | null;
 
@@ -117,7 +120,8 @@ export class LeadService {
         return { ...toLeadDTO(lead), notes: lead.notes.map(toNoteDTO) };
     }
 
-    async create(data: CreateLeadDTO): Promise<LeadDTO> {
+    /** `id` is only for idempotent imports; omit it to let the database generate one. */
+    async create(data: CreateLeadDTO, id?: string): Promise<LeadDTO> {
         authorize(this.tenant, Role.SALES_REP);
 
         if (data.status === "CONVERTED") throw new BadRequestError(CONVERT_ONLY);
@@ -127,11 +131,14 @@ export class LeadService {
         if (ownerId && ownerId !== this.tenant.userId) await this.assertMember(ownerId);
         if (data.companyId) await this.assertCompany(data.companyId);
 
-        const lead = await LeadRepository.create(this.tenant.workspaceId, { ...data, ownerId });
+        // The id argument is only passed when given, so ordinary creates call the repository unchanged.
+        const lead = await (id
+            ? LeadRepository.create(this.tenant.workspaceId, { ...data, ownerId }, id)
+            : LeadRepository.create(this.tenant.workspaceId, { ...data, ownerId }));
 
         await AuditService.log(this.tenant.workspaceId, this.tenant.userId, "LEAD", lead.id, "CREATE");
         const dto = toLeadDTO(lead);
-        if (ownerId) await this.notify({ recipientId: ownerId, type: "lead.created", eventKey: `lead:${lead.id}:created:${ownerId}`, title: "New lead added", description: dto.fullName, href: `/app/leads?leadId=${encodeURIComponent(lead.id)}` });
+        if (ownerId) await this.leadAlert('lead.created', lead);
         await WebhookService.publish(this.tenant, "lead.created", dto);
         return dto;
     }
@@ -175,7 +182,7 @@ export class LeadService {
                 owner: dto.owner,
                 lead: dto,
             });
-            if (updated.ownerId) await this.notify({ recipientId: updated.ownerId, type: "lead.assigned", eventKey: `lead:${id}:assigned:${updated.ownerId}`, title: "Lead assigned to you", description: dto.fullName, href: `/app/leads?leadId=${encodeURIComponent(id)}` });
+            if (updated.ownerId) await this.leadAlert('lead.assigned', updated);
         }
         return dto;
     }
@@ -283,6 +290,16 @@ export class LeadService {
 
     private audit(entityId: string, action: string) {
         return AuditService.log(this.tenant.workspaceId, this.tenant.userId, "LEAD", entityId, action);
+    }
+
+    private async leadAlert(trigger: 'lead.created' | 'lead.assigned', lead: LeadRow) {
+        const snapshot: AutomationLead = {
+            id: lead.id, workspaceId: lead.workspaceId, fullName: lead.fullName, ownerId: lead.ownerId,
+            status: lead.status, source: lead.source, nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
+            updatedAt: lead.updatedAt.toISOString(),
+        };
+        if (await AutomationService.handleLeadEvent(trigger, snapshot)) return;
+        await this.notify({ ...previewNotification({ trigger }, snapshot), recipientId: lead.ownerId!, eventKey: eventKey(trigger, snapshot) });
     }
 
     private notify(input: Parameters<typeof NotificationService.create>[1]) {

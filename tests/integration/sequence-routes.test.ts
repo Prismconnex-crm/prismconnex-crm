@@ -8,26 +8,39 @@ const mocks = vi.hoisted(() => ({
   senders: vi.fn(),
   detail: vi.fn(),
   action: vi.fn(),
+  remove: vi.fn(),
 }));
 vi.mock('@/lib/auth/tenant', () => ({ resolveTenant: mocks.tenant }));
 vi.mock('@/repositories/sequence.repository', () => ({
   SequenceRepository: { list: mocks.list, detail: mocks.detail },
 }));
 vi.mock('@/services/sequence.service', () => ({
-  SequenceService: { save: mocks.save, senders: mocks.senders, action: mocks.action },
+  SequenceService: { save: mocks.save, senders: mocks.senders, action: mocks.action, remove: mocks.remove },
   sequenceDispatcherEnabled: () => false,
 }));
 vi.mock('@/services/sequence-dispatch.service', () => ({
   SequenceDispatchService: { dispatch: mocks.dispatch },
 }));
 import { GET, POST } from '@/app/api/sequences/route';
-import { GET as detailGET } from '@/app/api/sequences/[id]/route';
+import { GET as detailGET, DELETE } from '@/app/api/sequences/[id]/route';
 import { POST as dispatchPOST } from '@/app/api/sequences/dispatch/route';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.tenant.mockResolvedValue(null);
 });
 describe('sequence route authorization', () => {
+  it('requires a session before deleting and passes the authenticated tenant', async () => {
+    const request = new NextRequest('http://localhost/api/sequences/s1', {method:'DELETE'});
+    expect((await DELETE(request,{params:{id:'s1'}})).status).toBe(401);
+    expect(mocks.remove).not.toHaveBeenCalled();
+    const tenant = {workspaceId:'w1',userId:'u1',role:'SALES_REP',email:'owner@example.com'};
+    mocks.tenant.mockResolvedValue(tenant);
+    mocks.remove.mockResolvedValue(undefined);
+    const response = await DELETE(request,{params:{id:'s1'}});
+    expect(response.status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledWith(tenant,'s1');
+    expect(await response.json()).toEqual({ok:true});
+  });
   it('requires authentication before reading or writing', async () => {
     expect((await GET()).status).toBe(401);
     expect(

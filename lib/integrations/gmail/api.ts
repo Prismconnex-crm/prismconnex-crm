@@ -63,6 +63,10 @@ export async function getMessage(token: string, id: string): Promise<GmailMessag
     const replyTo = addressparser(header(message, "Reply-To") || header(message, "From"), { flatten: true }).map(value => value.address).join(", ");
     return { ...summary(message), ...await bodies(token, id, message.payload), replyTo, messageId: header(message, "Message-ID"), references: header(message, "References") };
 }
+export async function getMessageSummary(token: string, id: string): Promise<GmailMessageSummary> {
+    GmailIdSchema.parse(id);
+    return summary(await request<ProviderMessage>(token, `/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date`));
+}
 export async function listMessages(token: string, input: GmailListInput): Promise<GmailMessagePage> {
     const params = GmailListSchema.parse(input);
     const query = new URLSearchParams({ maxResults: "20", labelIds: params.folder === "sent" ? "SENT" : "INBOX" });

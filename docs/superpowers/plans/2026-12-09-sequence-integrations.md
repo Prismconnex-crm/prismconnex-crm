@@ -1,0 +1,9 @@
+# Sequence Studio integration readiness
+
+User requested connecting Integrations to Sequence Studio and implementing its requirements. Existing sender selection already reads the same tenant/user integration records; this change exposes and explains that connection rather than introducing another credential store.
+
+Use a schema-independent authenticated setup endpoint, one shared mailbox readiness function, a client checklist with explicit refresh/focus refresh, links opening Email Configuration in another tab to preserve unsaved drafts, and Microsoft incremental send authorization. Keep calendar OAuth behavior, existing drafts, and sending restrictions intact. No actual OAuth authorization or email sends during implementation. No database migration, new dependencies or production build required.
+
+Tasks: failing readiness tests → shared helper/service; setup endpoint plus auth tests; checklist and email deep link/backlink; Microsoft send permission action; focused sequence/mail regression tests, TypeScript and lint. Verify the launch server gates still require read/send access and dispatcher configuration. A configured dispatcher is not proof that its worker is running.
+
+Implemented and verified: 46 focused tests passed, changed-file lint passed, and TypeScript no-emit passed. Browser verified the live readiness cards, expanded checklist, new-tab Email Configuration link, direct email category, return link, and Outlook incremental sending permission link. Gmail currently has read/send permissions; Outlook needs send permission; Microsoft 365 is unconnected. Initial integration status requests timed out during development reload; refreshing status succeeded. No emails sent, grants changed, database migrations applied, builds run, dependencies installed, or commits created.

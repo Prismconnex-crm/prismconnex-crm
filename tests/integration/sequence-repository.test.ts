@@ -22,6 +22,15 @@ beforeEach(() => {
   mocks.contact.mockResolvedValue([]);
 });
 describe('sequence recipient storage boundaries', () => {
+  it('scopes deletion to the owner and workspace, and rejects a missing match', async () => {
+    const tenant = {workspaceId:'w',userId:'owner',email:'owner@example.com',role:'SALES_REP'};
+    mocks.execute.mockResolvedValue(1);
+    await SequenceRepository.remove(tenant,'sequence');
+    expect(mocks.execute.mock.calls[0].slice(1)).toEqual(['sequence','w','owner']);
+    expect(mocks.execute.mock.calls[0][0].join(' ')).toContain("'deleted'");
+    mocks.execute.mockResolvedValue(0);
+    await expect(SequenceRepository.remove(tenant,'missing')).rejects.toThrow('Sequence not found');
+  });
   it('continues to an eligible sender after deferring a closed sending window', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-07T10:00:00Z'));

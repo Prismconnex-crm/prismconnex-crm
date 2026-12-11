@@ -4,6 +4,14 @@ import { sequenceBody, sequenceError, sequenceTenant } from '@/lib/sequences/htt
 import { SequenceRepository } from '@/repositories/sequence.repository';
 import { SequenceService } from '@/services/sequence.service';
 export const dynamic = 'force-dynamic';
+export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    await SequenceService.remove(await sequenceTenant(), params.id);
+    return jsonOk({ ok: true });
+  } catch (error) {
+    return sequenceError(error);
+  }
+}
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const tenant = await sequenceTenant();

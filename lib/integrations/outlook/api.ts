@@ -44,6 +44,11 @@ export async function getMessage(token: string, id: string): Promise<OutlookMess
   const message = await call<GraphMessage>(token, u.toString(), { headers: { Prefer: 'outlook.body-content-type="html"' } });
   return { ...summary(message), body: message.body?.content ?? "", bodyType: message.body?.contentType?.toLowerCase() === "html" ? "html" : "text" };
 }
+export async function getMessageSummary(token: string, id: string): Promise<OutlookMessageSummaryDTO> {
+  const url = new URL(`${BASE}/me/messages/${encodeURIComponent(id)}`);
+  url.searchParams.set('$select', 'id,from,subject,receivedDateTime');
+  return summary(await call<GraphMessage>(token, url.toString()));
+}
 export async function hasIncomingSince(token: string, email: string, since: Date): Promise<boolean> {
   const url = new URL(`${BASE}/me/messages`);
   url.searchParams.set("$filter", `receivedDateTime ge ${since.toISOString()} and from/emailAddress/address eq '${email.replaceAll("'", "''")}'`);

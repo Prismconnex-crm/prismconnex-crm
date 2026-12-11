@@ -45,6 +45,10 @@ export class NotificationService {
         if (!result.count) throw new NotFoundError("Notification not found.");
         return this.list(tenant);
     }
+    static async clearAll(tenant: TenantContext) {
+        await NotificationRepository.clearAll(tenant.workspaceId, tenant.userId);
+        return this.list(tenant);
+    }
 }
 
 export function notificationPreferenceAllows(preferences: NotificationPreferences, type: NotificationType) {

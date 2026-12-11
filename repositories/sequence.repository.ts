@@ -32,13 +32,13 @@ export class SequenceRepository {
     return json(
       await prisma.$queryRaw<
         SequenceRecord[]
-      >`SELECT * FROM "Sequence" WHERE "workspaceId"=${workspaceId} AND "config" IS NOT NULL ORDER BY "updatedAt" DESC LIMIT 100`
+      >`SELECT * FROM "Sequence" WHERE "workspaceId"=${workspaceId} AND "config" IS NOT NULL AND "status" <> 'deleted' ORDER BY "updatedAt" DESC LIMIT 100`
     );
   }
   static async get(workspaceId: string, id: string) {
     const rows = await prisma.$queryRaw<
       SequenceRecord[]
-    >`SELECT * FROM "Sequence" WHERE "workspaceId"=${workspaceId} AND "id"=${id} AND "config" IS NOT NULL`;
+    >`SELECT * FROM "Sequence" WHERE "workspaceId"=${workspaceId} AND "id"=${id} AND "config" IS NOT NULL AND "status" <> 'deleted'`;
     if (!rows[0]) throw new NotFoundError('Sequence not found');
     return json(rows[0]);
   }
@@ -51,6 +51,12 @@ export class SequenceRepository {
       SequenceDetail['activity']
     >`SELECT a.*, r."data"->>'email' AS email FROM "SequenceAttempt" a JOIN "SequenceRecipient" r ON r.id=a."recipientId" WHERE r."workspaceId"=${workspaceId} AND r."sequenceId"=${id} ORDER BY a."updatedAt" DESC LIMIT 200`;
     return json({ sequence, recipients, activity });
+  }
+  static async remove(tenant: TenantContext, id: string) {
+    // Keep delivery history for uncertain/in-flight sends. Workers require active
+    // status both when claiming and immediately before calling the mail provider.
+    const count = await prisma.$executeRaw`UPDATE "Sequence" SET "status"='deleted',"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${id} AND "workspaceId"=${tenant.workspaceId} AND "config"->>'ownerId'=${tenant.userId} AND "status" <> 'deleted'`;
+    if (!count) throw new NotFoundError('Sequence not found');
   }
   static async candidates(workspaceId: string, search: string) {
     const where = {

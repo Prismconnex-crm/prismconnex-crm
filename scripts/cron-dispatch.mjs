@@ -4,6 +4,8 @@
 //
 //   npm run cron:dispatch                   # sequences only
 //   npm run cron:dispatch -- --notifications  # also /api/notifications/dispatch
+//   npm run cron:dispatch -- --automations   # also /api/automations/dispatch
+//   npm run cron:dispatch -- --automations-only # automation notifications only
 //   npm run cron:dispatch -- --once          # single tick, then exit
 //
 // Env (.env): CRON_SECRET (required), DISPATCH_BASE_URL or APP_URL
@@ -22,8 +24,9 @@ const TIMEOUT_MS = 130_000; // dispatch routes allow up to 120 s
 const args = new Set(process.argv.slice(2));
 const secret = process.env.CRON_SECRET?.trim();
 const base = (process.env.DISPATCH_BASE_URL || process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
-const paths = ['/api/sequences/dispatch'];
+const paths = args.has('--automations-only') ? ['/api/automations/dispatch'] : ['/api/sequences/dispatch'];
 if (args.has('--notifications')) paths.push('/api/notifications/dispatch');
+if (args.has('--automations') && !paths.includes('/api/automations/dispatch')) paths.push('/api/automations/dispatch');
 
 if (!secret) {
   console.error('[cron] CRON_SECRET is not set in .env — aborting.');

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { SequenceSetup, type SequenceSetupStatus } from '@/components/sequences/sequence-setup';
 import type {
   RecipientSnapshot,
   SenderOption,
@@ -87,6 +88,9 @@ export function SequenceSection() {
     const data = await api<Index>('/api/sequences');
     setIndex(data);
     return data;
+  }, []);
+  const syncSetup = useCallback((status: SequenceSetupStatus) => {
+    setIndex(current => current ? { ...current, senders: status.senders, dispatcherEnabled: status.dispatcherEnabled } : current);
   }, []);
   const load = useCallback(async (id: string) => {
     const data = await api<SequenceDetail>(`/api/sequences/${id}`);
@@ -190,6 +194,18 @@ export function SequenceSection() {
     setPreviewIndex(0);
     setReviewLaunch(launch);
   }
+  async function deleteSequence() {
+    if (!detail) return;
+    const id = detail.sequence.id;
+    await api(`/api/sequences/${id}`, { method: 'DELETE' });
+    setIndex(current => current ? {...current, sequences: current.sequences.filter(s => s.id !== id)} : current);
+    setDetail(null);
+    setDraft(blank());
+    setDirty(false);
+    setPreview(null);
+    setTab('Overview');
+    setNotice('Sequence deleted. Queued follow-ups have stopped.');
+  }
   const recipients = detail?.recipients ?? [];
   return (
     <div className="min-h-full space-y-5 bg-slate-50/50 p-4 text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 md:p-6">
@@ -248,6 +264,7 @@ export function SequenceSection() {
           {notice}
         </div>
       )}
+      <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />
       {index && !index.dispatcherEnabled && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
           Scheduled sending is not enabled yet. You can save drafts, preview messages, and send a
@@ -321,6 +338,18 @@ export function SequenceSection() {
                     >
                       <Copy size={15} />
                       Duplicate
+                    </button>
+                    <button
+                      className={`${button} text-red-600 dark:text-red-400`}
+                      disabled={busy}
+                      onClick={() => {
+                        if (window.confirm(`Delete "${detail.sequence.name}"? This removes it from Sequence Studio and stops queued follow-ups. An email already being sent may still finish.${dirty ? ' Unsaved changes will be discarded.' : ''}`)) {
+                          void run(deleteSequence);
+                        }
+                      }}
+                    >
+                      <Trash2 size={15} />
+                      Delete
                     </button>
                     {detail.sequence.status === 'draft' && (
                       <button

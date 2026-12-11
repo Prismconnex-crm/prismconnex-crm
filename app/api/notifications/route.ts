@@ -13,6 +13,13 @@ export async function GET(req: NextRequest) {
         const tenant = await resolveTenant();
         if (!tenant) throw new UnauthorizedError();
         const options = validateQuery(NotificationListQuerySchema, Object.fromEntries(req.nextUrl.searchParams));
-        return jsonOk(await NotificationService.list(tenant, options));
+        return jsonOk(await NotificationService.list(tenant, options), 200, { 'Cache-Control': 'private, no-store' });
+    } catch (error) { return jsonError(error); }
+}
+export async function DELETE() {
+    try {
+        const tenant = await resolveTenant();
+        if (!tenant) throw new UnauthorizedError();
+        return jsonOk(await NotificationService.clearAll(tenant), 200, { 'Cache-Control': 'private, no-store' });
     } catch (error) { return jsonError(error); }
 }

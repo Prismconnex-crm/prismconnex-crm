@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { detectNewMail, type MailCursor, type MailPopup, type MailSnapshotResponse } from "@/lib/notifications/new-mail";
+import { useEffect, useRef } from "react";
+import { detectNewMail, type MailCursor, type MailSnapshotResponse } from "@/lib/notifications/new-mail";
 
 export function useNewMailPopup() {
-    const [popup, setPopup] = useState<MailPopup | null>(null);
     const cursors = useRef(new Map<string, MailCursor>());
 
     useEffect(() => {
@@ -19,15 +18,19 @@ export function useNewMailPopup() {
                 if (!response.ok || !active) return;
                 const data: MailSnapshotResponse = await response.json();
                 if (!active) return;
-                if (!data.enabled) { cursors.current.clear(); setPopup(null); return; }
-                const arrivals: MailPopup[] = [];
+                if (!data.enabled) { cursors.current.clear(); return; }
                 for (const mailbox of data.mailboxes) {
                     const result = detectNewMail(cursors.current.get(mailbox.key), mailbox);
+                    if (result.arrivals.length) {
+                        const saved = await fetch('/api/notifications/mail', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ provider: mailbox.provider, ids: result.arrivals.map(mail => mail.id) }), signal: controller.signal,
+                        });
+                        if (!saved.ok || !active) continue; // Retry without advancing this mailbox's cursor.
+                        window.dispatchEvent(new Event('pcx:notifications-updated'));
+                    }
                     cursors.current.set(mailbox.key, result.cursor);
-                    if (result.latest) arrivals.push({ ...result.latest, provider: mailbox.provider, key: `${mailbox.key}/${result.latest.id}` });
                 }
-                arrivals.sort((a, b) => Date.parse(b.receivedAt!) - Date.parse(a.receivedAt!));
-                if (arrivals[0]) setPopup(arrivals[0]);
             } catch {
                 // Keep the last successful baseline during temporary provider/network errors.
             } finally { running = false; }
@@ -44,11 +47,4 @@ export function useNewMailPopup() {
         };
     }, []);
 
-    useEffect(() => {
-        if (!popup) return;
-        const timer = window.setTimeout(() => setPopup(null), 10_000);
-        return () => window.clearTimeout(timer);
-    }, [popup]);
-
-    return { popup, dismiss: () => setPopup(null) };
 }

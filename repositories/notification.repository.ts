@@ -24,6 +24,33 @@ function eventPreference(type: NotificationType): keyof NotificationPreferences 
 }
 
 export class NotificationRepository {
+    /** Automation delivery authorizes inside its insert transaction. The membership
+     * lock prevents a concurrent removal between authorization and commit. */
+    static async createAutomationNotification(workspaceId: string, input: NotificationEventInput): Promise<
+        { status: 'skipped' | 'duplicate' } | { status: 'created'; notification: NotificationDTO; supabaseUserId: string | null }
+    > {
+        try {
+            return await prisma.$transaction(async (tx) => {
+                const membership = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Membership" WHERE "workspaceId"=${workspaceId} AND "userId"=${input.recipientId} FOR SHARE`;
+                if (!membership.length) return { status: 'skipped' as const };
+                const user = await tx.user.findUnique({ where: { id: input.recipientId }, select: { supabaseUserId: true } });
+                if (!user) return { status: 'skipped' as const };
+                if (user.supabaseUserId) {
+                    await tx.$queryRaw`SELECT id FROM profiles WHERE id=${user.supabaseUserId}::uuid FOR SHARE`;
+                    const preferences = await tx.profile.findUnique({ where: { id: user.supabaseUserId }, select: { notifyNewLead: true, notifyTask: true, notifySystem: true, notifyMeeting: true, notifyMessage: true } });
+                    const category = eventPreference(input.type) as 'notifyNewLead' | 'notifyTask' | 'notifySystem' | 'notifyMeeting' | 'notifyMessage';
+                    if (preferences && !preferences[category]) return { status: 'skipped' as const };
+                }
+                // Deliberately no NotificationDelivery rows: these actions are in-app only.
+                const row = await tx.notification.create({ data: { workspaceId, recipientId: input.recipientId, actorId: null, type: input.type, eventKey: input.eventKey, title: input.title, description: input.description ?? null, href: input.href ?? null } });
+                return { status: 'created' as const, supabaseUserId: user.supabaseUserId, notification: { id: row.id, type: row.type as NotificationType, title: row.title, description: row.description, href: row.href, readAt: null, createdAt: row.createdAt.toISOString() } };
+            });
+        } catch (error) {
+            if (isUniqueViolation(error)) return { status: 'duplicate' };
+            throw error;
+        }
+    }
+
     static async recipient(workspaceId: string, userId: string): Promise<NotificationRecipient | null> {
         const user = await prisma.user.findFirst({
             where: { id: userId, memberships: { some: { workspaceId } } },
@@ -40,12 +67,12 @@ export class NotificationRepository {
         };
     }
 
-    static async createIfAbsent(workspaceId: string, actorId: string | null, input: NotificationEventInput): Promise<NotificationDTO | null> {
+    static async createIfAbsent(workspaceId: string, actorId: string | null, input: NotificationEventInput, options: { inAppOnly?: boolean } = {}): Promise<NotificationDTO | null> {
         try {
             const recipient = await this.recipient(workspaceId, input.recipientId);
             const channels: string[] = [];
-            if (recipient?.preferences.notifyEmail && process.env.SMTP_HOST) channels.push("email");
-            if (recipient?.preferences.notifyPush) {
+            if (!options.inAppOnly && recipient?.preferences.notifyEmail && process.env.SMTP_HOST) channels.push("email");
+            if (!options.inAppOnly && recipient?.preferences.notifyPush) {
                 const subscriptions = await prisma.pushSubscription.count({ where: { workspaceId, userId: input.recipientId } });
                 if (subscriptions) channels.push("push");
             }
@@ -99,6 +126,12 @@ export class NotificationRepository {
     static delete(workspaceId: string, recipientId: string, id: string) {
         return prisma.notification.updateMany({
             where: { id, workspaceId, recipientId, deletedAt: null },
+            data: { deletedAt: new Date() },
+        });
+    }
+    static clearAll(workspaceId: string, recipientId: string) {
+        return prisma.notification.updateMany({
+            where: { workspaceId, recipientId, deletedAt: null },
             data: { deletedAt: new Date() },
         });
     }

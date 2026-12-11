@@ -10,8 +10,7 @@ import {
 } from '@/models/sequence';
 import { SequenceRepository } from '@/repositories/sequence.repository';
 import { IntegrationConnectionRepository } from '@/repositories/integration-connection.repository';
-import { hasMicrosoftScope } from '@/lib/integrations/calendar/providers';
-import { GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE } from '@/lib/integrations/gmail/oauth';
+import { senderReadiness } from '@/lib/sequences/readiness';
 import { GmailIntegrationService } from '@/services/gmail-integration.service';
 import { OutlookIntegrationService } from '@/services/outlook-integration.service';
 import { renderStep } from '@/lib/sequences/workflow';
@@ -26,17 +25,7 @@ export class SequenceService {
       tenant.userId,
       provider
     );
-    const scopes = row?.scopes ?? '';
-    const recoverable =
-      provider === 'gmail' &&
-      row?.status === 'error' &&
-      ['provider_api_failed', 'rate_limited'].includes(row.lastError ?? '');
-    const ready =
-      (row?.status === 'connected' || recoverable) &&
-      Boolean(row?.accountEmail) &&
-      (provider === 'gmail'
-        ? [GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE].every((s) => scopes.split(/\s+/).includes(s))
-        : ['Mail.Read', 'Mail.Send'].every((s) => hasMicrosoftScope(scopes, s)));
+    const { ready } = senderReadiness(provider, row);
     if (!ready || !row)
       throw new BadRequestError(
         'Connect this mailbox in Integrations and grant both read and send access.'
@@ -51,14 +40,7 @@ export class SequenceService {
           tenant.userId,
           provider
         );
-        let ready = false;
-        try {
-          await this.sender(tenant, provider);
-          ready = true;
-        } catch {
-          /* Unavailable connections remain visible. */
-        }
-        return { provider, email: row?.accountEmail ?? 'Not connected', ready };
+        return { provider, email: row?.accountEmail ?? 'Not connected', ...senderReadiness(provider, row) };
       })
     );
   }
@@ -80,6 +62,10 @@ export class SequenceService {
       );
     await SequenceRepository.resolveRecipients(tenant.workspaceId, parsed.data.recipients);
     return SequenceRepository.save(tenant, { ...parsed.data, ownerId: tenant.userId }, id);
+  }
+  static async remove(tenant: TenantContext, id: string) {
+    await this.owned(tenant, id);
+    await SequenceRepository.remove(tenant, id);
   }
   static async preview(tenant: TenantContext, sequence: SequenceRecord) {
     const recipients =

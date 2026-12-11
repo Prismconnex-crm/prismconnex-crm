@@ -90,9 +90,10 @@ export class LeadRepository {
         });
     }
 
-    static async create(workspaceId: string, data: LeadWriteData & { fullName: string; source: string }) {
+    /** `id` is normally generated; a caller-chosen id makes an import idempotent (see crm-workflow.service). */
+    static async create(workspaceId: string, data: LeadWriteData & { fullName: string; source: string }, id?: string) {
         return prisma.lead.create({
-            data: { workspaceId, ...data },
+            data: { ...(id ? { id } : {}), workspaceId, ...data },
             include: LEAD_INCLUDE,
         });
     }

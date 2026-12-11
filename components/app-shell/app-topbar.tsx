@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   Trash2,
   CheckCheck,
-  Mail,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -84,7 +83,7 @@ export function AppTopbar({
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationFeed = useNotifications();
-  const newMail = useNewMailPopup();
+  useNewMailPopup();
   const [viewerOpen, setViewerOpen] = useState(false);
 
   // Falls back to the email local-part, then a neutral label, so the topbar
@@ -240,18 +239,23 @@ export function AppTopbar({
 
         {/* Notifications */}
         <div className="relative mx-1">
-          {newMail.popup && (
+          {notificationFeed.popup && (
             <div role="status" aria-live="polite" className="fixed inset-x-3 top-20 z-[70] flex gap-3 rounded-xl border border-indigo-200 bg-white p-4 shadow-xl dark:border-indigo-500/30 dark:bg-[#111B2E] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-80">
-              <Mail className="mt-0.5 size-5 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+              <Bell className="mt-0.5 size-5 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => {
-                const href = newMail.popup?.provider === "gmail" ? "/app/gmail" : `/app/outlook?provider=${newMail.popup?.provider}`;
-                newMail.dismiss(); setNotificationsOpen(false); router.push(href);
+                const item = notificationFeed.popup;
+                if (!item) return;
+                notificationFeed.dismissPopup();
+                void notificationFeed.markRead(item.id);
+                if (item.href?.startsWith('/') && !item.href.startsWith('//')) {
+                  setNotificationsOpen(false); router.push(item.href);
+                } else setNotificationsOpen(true);
               }}>
-                <span className="block break-words text-sm font-semibold text-slate-900 dark:text-white">You received mail from {newMail.popup.sender}</span>
-                <span className="mt-1 block truncate text-xs text-slate-500 dark:text-slate-400">{newMail.popup.subject || "(No subject)"}</span>
-                <span className="mt-2 block text-xs font-medium text-indigo-600 dark:text-indigo-300">Open {newMail.popup.provider === "gmail" ? "Gmail" : newMail.popup.provider === "microsoft365" ? "Microsoft 365" : "Outlook"}</span>
+                <span className="block break-words text-sm font-semibold text-slate-900 dark:text-white">{notificationFeed.popup.title}</span>
+                {notificationFeed.popup.description && <span className="mt-1 block line-clamp-3 text-xs text-slate-500 dark:text-slate-400">{notificationFeed.popup.description}</span>}
+                <span className="mt-2 block text-xs font-medium text-indigo-600 dark:text-indigo-300">View notification</span>
               </button>
-              <button type="button" aria-label="Dismiss new mail notification" onClick={newMail.dismiss} className="self-start rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"><X className="size-4" /></button>
+              <button type="button" aria-label="Dismiss notification popup" onClick={notificationFeed.dismissPopup} className="self-start rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"><X className="size-4" /></button>
             </div>
           )}
           <button
@@ -286,6 +290,13 @@ export function AppTopbar({
                     {notificationFeed.feed.unreadCount > 0 && <button type="button" onClick={() => void notificationFeed.markAllRead()} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300"><CheckCheck className="size-3.5" />Mark all read</button>}
                     <button type="button" onClick={() => void notificationFeed.refresh()} className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">Refresh</button>
                   </div>
+                </div>
+                <div className="mt-2 flex justify-end">
+                  <button type="button" disabled={notificationFeed.mutating || notificationFeed.loading || !notificationFeed.feed.notifications.length}
+                    onClick={() => { if (window.confirm('Clear all your notifications in this workspace?')) void notificationFeed.clearAll(); }}
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-300 dark:hover:bg-rose-500/10">
+                    <Trash2 className="size-3.5" />{notificationFeed.mutating ? 'Updating…' : 'Clear all'}
+                  </button>
                 </div>
                 {notificationFeed.error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{notificationFeed.error}</p>}
                 {notificationFeed.loading ? <div className="space-y-3 py-6" aria-label="Loading notifications"><div className="h-4 animate-pulse rounded bg-slate-100 dark:bg-white/[0.06]" /><div className="h-4 w-3/4 animate-pulse rounded bg-slate-100 dark:bg-white/[0.06]" /></div> : notificationFeed.feed.notifications.length === 0 ? <div className="py-7 text-center"><Bell className="mx-auto mb-2 size-5 text-slate-400 dark:text-slate-500" aria-hidden="true" /><p className="text-sm font-medium text-slate-700 dark:text-slate-200">No notifications yet</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">New CRM activity will appear here.</p></div> : <ul className="mt-2 max-h-[min(65vh,28rem)] divide-y divide-slate-100 overflow-y-auto dark:divide-white/[0.06]">{notificationFeed.feed.notifications.map((item) => { const Icon = notificationIcon(item.type); return <li key={item.id} className={`flex items-start gap-2 rounded-lg px-2 py-2.5 ${item.readAt ? "" : "bg-indigo-50/70 dark:bg-indigo-500/[0.06]"}`}><button type="button" onClick={() => { if (!item.readAt) void notificationFeed.markRead(item.id); setNotificationsOpen(false); if (item.href?.startsWith("/") && !item.href.startsWith("//")) router.push(item.href); }} className="flex min-w-0 flex-1 items-start gap-2.5 text-left"><span className="mt-0.5 rounded-lg bg-white p-2 text-indigo-600 shadow-sm dark:bg-[#141A2D] dark:text-indigo-300"><Icon className="size-4" aria-hidden="true" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{item.title}</span>{item.description && <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{item.description}</span>}<span className="mt-1 block text-[10px] text-slate-400 dark:text-slate-500" title={new Date(item.createdAt).toLocaleString()}>{relativeTime(new Date(item.createdAt))}</span></span></button><button type="button" onClick={() => void notificationFeed.deleteNotification(item.id)} aria-label="Delete notification" title="Delete" className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-rose-600 dark:hover:bg-white/[0.08]"><Trash2 className="size-3.5" /></button></li>; })}</ul>}

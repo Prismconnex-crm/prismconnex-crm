@@ -159,6 +159,7 @@ model Workspace {
   imports     ImportJob[]
   exports     ExportJob[]
   audits      AuditLog[]
+  automationRules AutomationRule[]
   enrollments SequenceEnrollment[]
   emailEvents EmailEvent[]
   savedCompanies SavedCompany[]
@@ -278,6 +279,43 @@ model Referral {
 
   @@unique([workspaceId, email])
   @@index([workspaceId, createdAt])
+}
+
+model AutomationRule {
+  id          String @id
+  workspaceId String
+  name        String
+  trigger     String
+  status      String @default("draft")
+  conditions  Json @default("{}")
+  revision    Int @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs        AutomationRun[]
+  @@unique([workspaceId, trigger])
+  @@unique([id, workspaceId])
+}
+
+model AutomationRun {
+  id           String @id
+  workspaceId  String
+  ruleId       String
+  ruleName     String
+  ruleRevision Int
+  eventKey     String
+  leadId       String
+  lead         Json
+  status       String @default("pending")
+  attempts     Int @default(0)
+  result       String?
+  leaseUntil   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now())
+  rule         AutomationRule @relation(fields: [ruleId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  @@unique([workspaceId, eventKey])
+  @@index([status, updatedAt], map: "AutomationRun_dispatch_idx")
+  @@index([workspaceId, createdAt], map: "AutomationRun_workspace_created_idx")
 }
 
 model AuditLog {

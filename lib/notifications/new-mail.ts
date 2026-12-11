@@ -11,10 +11,10 @@ export function senderDisplayName(from: string) {
 }
 
 /** The first successful snapshot is a baseline, never a burst of old mail. */
-export function detectNewMail(previous: MailCursor | undefined, mailbox: MailboxSnapshot): { cursor: MailCursor; latest: MailPreview | null } {
+export function detectNewMail(previous: MailCursor | undefined, mailbox: MailboxSnapshot): { cursor: MailCursor; latest: MailPreview | null; arrivals: MailPreview[] } {
     const valid = mailbox.messages.filter((mail) => mail.receivedAt && Number.isFinite(Date.parse(mail.receivedAt)));
     if (!previous) return {
-        cursor: { since: Date.parse(mailbox.checkedAt), seen: mailbox.messages.map((mail) => mail.id) }, latest: null,
+        cursor: { since: Date.parse(mailbox.checkedAt), seen: mailbox.messages.map((mail) => mail.id) }, latest: null, arrivals: [],
     };
     // Freshness is "not seen before", not "newer than the high-water mark": a provider can
     // index a message after a newer one was already seen. The grace window still keeps old
@@ -25,6 +25,7 @@ export function detectNewMail(previous: MailCursor | undefined, mailbox: Mailbox
     return {
         cursor: { since, seen: Array.from(new Set([...mailbox.messages.map((mail) => mail.id), ...previous.seen])).slice(0, MAX_SEEN_IDS) },
         latest: fresh[0] ?? null,
+        arrivals: fresh,
     };
 }
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repository = vi.hoisted(() => ({
-    recipient: vi.fn(), createIfAbsent: vi.fn(), list: vi.fn(), markRead: vi.fn(), markAllRead: vi.fn(), delete: vi.fn(), preferenceFor: vi.fn(),
+    recipient: vi.fn(), createIfAbsent: vi.fn(), list: vi.fn(), markRead: vi.fn(), markAllRead: vi.fn(), delete: vi.fn(), clearAll: vi.fn(), preferenceFor: vi.fn(),
 }));
 
 vi.mock("@/repositories/notification.repository", () => ({ NotificationRepository: repository }));
@@ -22,6 +22,11 @@ beforeEach(() => {
 });
 
 describe("NotificationService", () => {
+    it('clears only the current recipient and workspace, then returns the refreshed feed', async()=>{
+        repository.list.mockResolvedValue({notifications:[],unreadCount:0});
+        expect(await NotificationService.clearAll(tenant)).toEqual({notifications:[],unreadCount:0});
+        expect(repository.clearAll).toHaveBeenCalledWith(tenant.workspaceId,tenant.userId);
+    });
     it("stores an event only for an active workspace recipient", async () => {
         await expect(NotificationService.create(tenant, event)).resolves.toMatchObject({ id: "n-1" });
         expect(repository.recipient).toHaveBeenCalledWith("workspace-1", "recipient-1");

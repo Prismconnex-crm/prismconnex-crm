@@ -90,4 +90,4 @@ export type SequenceDetail = {
   recipients: SequenceRecipient[];
   activity: (SequenceAttempt & { email: string })[];
 };
-export type SenderOption = { provider: SequenceProvider; email: string; ready: boolean };
+export type SenderOption = { provider: SequenceProvider; email: string; ready: boolean; connected?: boolean; readAccess?: boolean; sendAccess?: boolean };

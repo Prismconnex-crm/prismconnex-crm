@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   detail: vi.fn(),
   save: vi.fn(),
+  remove: vi.fn(),
   resolveRecipients: vi.fn(),
   launch: vi.fn(),
   transition: vi.fn(),
@@ -50,6 +51,13 @@ beforeEach(() => {
   ]);
 });
 describe('sequence service boundaries', () => {
+  it('deletes only a sequence owned by a sales-capable member', async () => {
+    await expect(SequenceService.remove({...tenant,role:'VIEWER'},'s1')).rejects.toThrow();
+    await expect(SequenceService.remove({...tenant,userId:'another'},'s1')).rejects.toThrow();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await SequenceService.remove(tenant,'s1');
+    expect(mocks.remove).toHaveBeenCalledWith(tenant,'s1');
+  });
   it('permits recovery from a transient Gmail error, but not revoked access', async () => {
     const connection = await mocks.find();
     mocks.find.mockResolvedValue({ ...connection, status: 'error', lastError: 'rate_limited' });
