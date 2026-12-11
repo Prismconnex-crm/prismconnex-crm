@@ -1,7 +1,7 @@
 import { resolveTenant } from '@/lib/auth/tenant';
 import { ApiError, UnauthorizedError } from '@/lib/http/errors';
 import { jsonError } from '@/lib/http/response';
-import { automationSchemaMissing } from './rules';
+import { automationSchemaMissing } from './graph';
 export async function automationTenant() {
   const tenant = await resolveTenant();
   if (!tenant) throw new UnauthorizedError();
