@@ -14,9 +14,9 @@ export const FUTURE_TRIGGER_TYPES = [
 ] as const;
 export const ACTION_TYPES = [
   'notify', 'internal_email', 'send_email', 'create_task', 'assign_lead', 'change_status',
-  'update_lead', 'score_lead', 'create_deal', 'webhook', 'stop',
+  'update_lead', 'score_lead', 'create_deal', 'webhook', 'enroll_sequence', 'remove_from_sequence', 'stop',
 ] as const;
-export const FUTURE_ACTION_TYPES = ['enroll_sequence', 'remove_from_sequence'] as const;
+export const FUTURE_ACTION_TYPES = [] as const;
 export const LOGIC_TYPES = ['condition', 'delay'] as const;
 
 export type TriggerType = (typeof TRIGGER_TYPES)[number];
@@ -108,6 +108,8 @@ export const NODE_CONFIG_SCHEMAS = {
   score_lead: z.object({ base: z.number().int().min(0).max(100), rules: z.array(ScoreRuleSchema).max(20), ...approval }).strict(),
   create_deal: z.object({ dealName: text(160).min(1), amount: z.number().min(0).max(1e12), fallbacks, ...approval }).strict(),
   webhook: z.object({ endpointId: z.string().max(200), ...approval }).strict(),
+  enroll_sequence: z.object({ sequenceId: z.string().max(200), ...approval }).strict(),
+  remove_from_sequence: z.object({ sequenceId: z.string().max(200) }).strict(),
   stop: z.object({}).strict(),
 } as const satisfies Record<NodeType, z.ZodType>;
 

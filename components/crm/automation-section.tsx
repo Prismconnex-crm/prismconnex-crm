@@ -7,7 +7,7 @@ import type { AutomationOverviewDTO, AutomationRuleDTO, AutomationRuleSummary, E
 import { BLANK_RULE, labelOf, type Template } from '@/lib/automation/canvas';
 import { TemplatesGallery } from '@/components/automation/templates-gallery';
 import { ExecutionsPanel } from '@/components/automation/executions-panel';
-import { RequestError, StatusBadge, button, card, formatDate, input, primary, request, type Member, type WebhookOption } from '@/components/automation/ui';
+import { RequestError, StatusBadge, button, card, formatDate, input, primary, request, type Member, type SequenceOption, type WebhookOption } from '@/components/automation/ui';
 
 // React Flow measures the DOM, so the canvas is client-only.
 const AutomationBuilder = dynamic(() => import('@/components/automation/automation-builder').then((m) => m.AutomationBuilder), {
@@ -46,6 +46,7 @@ export function AutomationSection() {
   const [statusFilter, setStatusFilter] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookOption[]>([]);
+  const [sequences, setSequences] = useState<SequenceOption[]>([]);
   const [toast, setToast] = useState<Toast>(null);
 
   const notify = useCallback((message: string, tone: 'ok' | 'error' = 'ok') => setToast({ message, tone }), []);
@@ -68,6 +69,9 @@ export function AutomationSection() {
     void refresh();
     request<{ members: Member[] }>('/api/workspace/members').then((r) => setMembers(r.members)).catch(() => undefined);
     request<{ endpoints: WebhookOption[] }>('/api/integrations/webhooks').then((r) => setWebhooks(r.endpoints ?? [])).catch(() => undefined);
+    request<{ sequences: { id: string; name: string; status: string; config?: { mode?: string } }[] }>('/api/sequences')
+      .then((r) => setSequences((r.sequences ?? []).filter((s) => s.config?.mode === 'graph').map(({ id, name, status }) => ({ id, name, status }))))
+      .catch(() => undefined);
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 30_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
@@ -200,7 +204,7 @@ export function AutomationSection() {
       )}
 
       {tab === 'builder' && (open ? (
-        <AutomationBuilder key={open.key} rule={open.rule} draft={open.draft} canManage={canManage} members={members} webhooks={webhooks} notify={notify}
+        <AutomationBuilder key={open.key} rule={open.rule} draft={open.draft} canManage={canManage} members={members} webhooks={webhooks} sequences={sequences} notify={notify}
           onSaved={(saved) => { setOpen((o) => (o ? { ...o, rule: saved } : o)); void refresh(); }}
           onDeleted={() => { setOpen(null); setTab('overview'); void refresh(); }}
           onBack={() => { setTab('overview'); void refresh(); }} />

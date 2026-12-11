@@ -77,4 +77,6 @@ export function formatDate(value: string | null | undefined) {
 }
 
 export type Member = { userId: string; name: string; email: string; role: string };
+/** Conditional sequences an automation can enroll leads into. */
+export type SequenceOption = { id: string; name: string; status: string };
 export type WebhookOption = { id: string; name: string; isActive: boolean };

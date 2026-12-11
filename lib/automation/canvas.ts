@@ -55,6 +55,8 @@ export const PALETTE: PaletteEntry[] = [
   { group: 'Actions', type: 'score_lead', label: 'Calculate score', description: 'Points from matching rules (0–100)' },
   { group: 'Actions', type: 'create_deal', label: 'Create deal', description: 'Convert the lead into a deal' },
   { group: 'Actions', type: 'webhook', label: 'Call webhook', description: 'One of your signed webhook endpoints' },
+  { group: 'Actions', type: 'enroll_sequence', label: 'Enroll in sequence', description: 'Add the lead to an active conditional sequence' },
+  { group: 'Actions', type: 'remove_from_sequence', label: 'Remove from sequence', description: 'Stop the lead in a sequence' },
   { group: 'Actions', type: 'stop', label: 'Stop', description: 'End the workflow here' },
   ...FUTURE_ACTION_TYPES.map((type) => ({
     group: 'Actions' as const, type, label: FUTURE_LABELS[type], description: FUTURE_LABELS[type], disabled: 'Available with conditional Sequence Studio (next update)',
@@ -82,6 +84,8 @@ export function defaultConfig<T extends NodeType>(type: T): NodeConfig<T> {
     score_lead: { base: 0, rules: [{ conditions: { combinator: 'and', rules: [{ field: 'hasEmail', operator: 'eq', value: true }] }, points: 20 }] },
     create_deal: { dealName: '{{CompanyName}} opportunity', amount: 0, fallbacks: { CompanyName: 'New' } },
     webhook: { endpointId: '', ...approval },
+    enroll_sequence: { sequenceId: '' },
+    remove_from_sequence: { sequenceId: '' },
     stop: {},
   };
   return defaults[type] as NodeConfig<T>;
@@ -164,6 +168,7 @@ export function summarize(node: AutomationNode): string {
     case 'score_lead': return `Base ${c.base} + ${(c.rules as unknown[]).length} rule(s)`;
     case 'create_deal': return String(c.dealName ?? '');
     case 'webhook': return c.endpointId ? 'Endpoint selected' : 'Choose an endpoint';
+    case 'enroll_sequence': case 'remove_from_sequence': return c.sequenceId ? 'Sequence selected' : 'Choose a sequence';
     default: return isActionType(node.type) || isTriggerType(node.type) ? '' : '';
   }
 }

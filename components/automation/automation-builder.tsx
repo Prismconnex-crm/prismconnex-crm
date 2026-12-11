@@ -17,10 +17,10 @@ import { nodeTypes, type AutomationFlowNode } from './flow-nodes';
 import { DND_TYPE, NodePalette } from './node-palette';
 import { NodeInspector } from './node-inspector';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ConfirmDialog, Field, StatusBadge, button, formatDate, input, primary, request, type Member, type WebhookOption } from './ui';
+import { ConfirmDialog, Field, StatusBadge, button, formatDate, input, primary, request, type Member, type WebhookOption, type SequenceOption } from './ui';
 
 type Props = {
-  rule: AutomationRuleDTO | null; draft: RuleInput; canManage: boolean; members: Member[]; webhooks: WebhookOption[];
+  rule: AutomationRuleDTO | null; draft: RuleInput; canManage: boolean; members: Member[]; webhooks: WebhookOption[]; sequences?: SequenceOption[];
   onSaved: (rule: AutomationRuleDTO) => void; onDeleted: () => void; onBack: () => void; notify: (message: string, tone?: 'ok' | 'error') => void;
 };
 
@@ -30,7 +30,7 @@ const edgeStyle = (edge: FlowEdge): Edge => ({
   labelStyle: { fontSize: 11, fontWeight: 600 },
 });
 
-function Builder({ rule, draft, canManage, members, webhooks, onSaved, onDeleted, onBack, notify }: Props) {
+function Builder({ rule, draft, canManage, members, webhooks, sequences = [], onSaved, onDeleted, onBack, notify }: Props) {
   const initial = useMemo(() => toFlow(draft.graph), [draft]);
   const [nodes, setNodes, onNodesChange] = useNodesState<AutomationFlowNode>(initial.nodes as AutomationFlowNode[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges.map(edgeStyle));
@@ -223,7 +223,7 @@ function Builder({ rule, draft, canManage, members, webhooks, onSaved, onDeleted
         </div>
 
         {selectedNode && (
-          <NodeInspector node={selectedNode} readOnly={readOnly} members={members} webhooks={webhooks}
+          <NodeInspector node={selectedNode} readOnly={readOnly} members={members} webhooks={webhooks} sequences={sequences}
             onChange={updateConfig} onDelete={deleteSelected} onClose={() => setSelected(null)} />
         )}
         {!selectedNode && showSettings && (

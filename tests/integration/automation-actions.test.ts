@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   sendToEndpoint: vi.fn(),
   leadUpdate: vi.fn(), convert: vi.fn(), leadCtor: vi.fn(),
   repo: { member: vi.fn(), assignableMembers: vi.fn(), advanceRoundRobin: vi.fn() },
+  enrollLead: vi.fn(), stopByEmail: vi.fn(),
 }));
 vi.mock('@/lib/db/prisma', () => ({ prisma: m.db }));
 vi.mock('@/services/notification.service', () => ({ NotificationService: { createSystem: m.createSystem } }));
@@ -20,6 +21,8 @@ vi.mock('@/services/lead.service', () => ({
   },
 }));
 vi.mock('@/repositories/automation.repository', () => ({ AutomationRepository: m.repo }));
+vi.mock('@/services/sequence-graph.service', () => ({ SequenceGraphService: { enrollLead: m.enrollLead } }));
+vi.mock('@/repositories/sequence-graph.repository', () => ({ SequenceGraphRepository: { stopByEmail: m.stopByEmail } }));
 
 import { buildActionHandlers } from '@/services/automation-actions';
 import { ActionError } from '@/lib/automation/interpreter';
@@ -179,5 +182,26 @@ describe('create_deal and webhook', () => {
     expect(m.sendToEndpoint).toHaveBeenCalledWith('wh1', 'automation.action', expect.objectContaining({ ruleId: 'r1' }));
     m.sendToEndpoint.mockResolvedValueOnce({ status: 'FAILED', errorMessage: 'HTTP 500' });
     await expect(h().webhook!(node('webhook', { endpointId: 'wh1' }), ctx())).rejects.toMatchObject({ retryable: true });
+  });
+
+  it('enroll in sequence adds the lead; inactive or missing sequences are explained', async () => {
+    m.enrollLead.mockResolvedValueOnce({ added: 1, skipped: [] });
+    const lead = engineLead({ email: 'ana@x.test' });
+    await expect(h().enroll_sequence!(node('enroll_sequence', { sequenceId: 's1' }), ctx({ lead }))).resolves.toMatchObject({ status: 'succeeded' });
+    expect(m.enrollLead).toHaveBeenCalledWith('w1', 's1', lead);
+    m.enrollLead.mockResolvedValueOnce({ added: 0, skipped: [{ email: 'ana@x.test', reason: 'active in another sequence' }] });
+    await expect(h().enroll_sequence!(node('enroll_sequence', { sequenceId: 's1' }), ctx({ lead }))).resolves.toMatchObject({ status: 'skipped', message: expect.stringContaining('active in another sequence') });
+    m.enrollLead.mockRejectedValueOnce(Object.assign(new Error('Recipients can only be added to an active sequence'), { statusCode: 409 }));
+    await expect(h().enroll_sequence!(node('enroll_sequence', { sequenceId: 's1' }), ctx({ lead }))).resolves.toMatchObject({ status: 'skipped', message: expect.stringContaining('active') });
+    m.enrollLead.mockRejectedValueOnce(new NotFoundError('Sequence not found'));
+    await expect(h().enroll_sequence!(node('enroll_sequence', { sequenceId: 's1' }), ctx({ lead }))).rejects.toMatchObject({ retryable: false });
+  });
+
+  it('remove from sequence stops the lead by email; simulate only describes', async () => {
+    m.stopByEmail.mockResolvedValueOnce(1);
+    await expect(h().remove_from_sequence!(node('remove_from_sequence', { sequenceId: 's1' }), ctx({ lead: engineLead({ email: 'ana@x.test' }) }))).resolves.toMatchObject({ status: 'succeeded' });
+    expect(m.stopByEmail).toHaveBeenCalledWith('w1', 's1', 'ana@x.test', expect.stringContaining('automation'));
+    await expect(h().enroll_sequence!(node('enroll_sequence', { sequenceId: 's1' }), ctx({ simulate: true }))).resolves.toMatchObject({ message: expect.stringMatching(/^Would/) });
+    expect(m.enrollLead).not.toHaveBeenCalled();
   });
 });

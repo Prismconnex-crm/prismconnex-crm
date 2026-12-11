@@ -7,10 +7,10 @@ import {
 } from '@/models/automation';
 import { PERSONALIZATION_VARIABLES } from '@/lib/automation/personalize';
 import { kindOf, labelOf } from '@/lib/automation/canvas';
-import { Field, input, type Member, type WebhookOption } from './ui';
+import { Field, input, type Member, type WebhookOption, type SequenceOption } from './ui';
 
 type Props = {
-  node: AutomationNode; readOnly: boolean; members: Member[]; webhooks: WebhookOption[];
+  node: AutomationNode; readOnly: boolean; members: Member[]; webhooks: WebhookOption[]; sequences?: SequenceOption[];
   onChange: (config: AutomationNode['config']) => void; onDelete: () => void; onClose: () => void;
 };
 
@@ -125,7 +125,7 @@ export function ConditionEditor({ group, onChange, disabled }: { group: Conditio
   );
 }
 
-export function NodeInspector({ node, readOnly, members, webhooks, onChange, onDelete, onClose }: Props) {
+export function NodeInspector({ node, readOnly, members, webhooks, sequences = [], onChange, onDelete, onClose }: Props) {
   const c = node.config as Record<string, unknown>;
   const set = (patch: Record<string, unknown>) => onChange({ ...c, ...patch } as AutomationNode['config']);
   const text = (key: string, title: string, opts: { area?: boolean; vars?: boolean; hint?: string } = {}) => (
@@ -283,6 +283,15 @@ export function NodeInspector({ node, readOnly, members, webhooks, onChange, onD
             <select className={input} disabled={readOnly} value={String(c.endpointId ?? '')} onChange={(e) => set({ endpointId: e.target.value })}>
               <option value="">Choose an endpoint…</option>
               {webhooks.map((w) => <option key={w.id} value={w.id} disabled={!w.isActive}>{w.name}{w.isActive ? '' : ' (off)'}</option>)}
+            </select>
+          </Field>
+        )}
+
+        {(node.type === 'enroll_sequence' || node.type === 'remove_from_sequence') && (
+          <Field title="Sequence" hint={node.type === 'enroll_sequence' ? 'Only active conditional sequences accept new recipients. Leads without an email are skipped.' : 'Stops the lead if they are active in this sequence.'}>
+            <select className={input} disabled={readOnly} value={String(c.sequenceId ?? '')} onChange={(e) => set({ sequenceId: e.target.value })}>
+              <option value="">Choose a sequence…</option>
+              {sequences.map((s) => <option key={s.id} value={s.id}>{s.name}{s.status === 'active' ? '' : ` (${s.status})`}</option>)}
             </select>
           </Field>
         )}

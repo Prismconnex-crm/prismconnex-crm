@@ -10,6 +10,8 @@ import type { NotificationType } from '@/models/notification';
 import { NotificationService } from '@/services/notification.service';
 import { SequenceService } from '@/services/sequence.service';
 import { WebhookService } from '@/services/webhook.service';
+import { SequenceGraphService } from '@/services/sequence-graph.service';
+import { SequenceGraphRepository } from '@/repositories/sequence-graph.repository';
 import { LeadService } from '@/services/lead.service';
 import { AutomationRepository } from '@/repositories/automation.repository';
 
@@ -187,6 +189,28 @@ export function buildActionHandlers(ctx: Ctx): ActionHandlers {
       });
       if (result.status !== 'SUCCEEDED') throw new ActionError(`Webhook failed: ${result.errorMessage ?? 'no response'}`, true);
       return { status: 'succeeded', message: 'Webhook delivered' };
+    },
+
+    enroll_sequence: async (node, { lead, simulate }) => {
+      const { sequenceId } = node.config as NodeConfig<'enroll_sequence'>;
+      if (simulate) return would(`enroll ${lead.email ?? 'the lead (no address on file)'} in the selected sequence`);
+      try {
+        const result = await SequenceGraphService.enrollLead(ctx.tenant.workspaceId, sequenceId, lead);
+        if (result.added) return { status: 'succeeded', message: 'Enrolled in sequence' };
+        return { status: 'skipped', message: `Not enrolled: ${result.skipped[0]?.reason ?? 'already enrolled'}` };
+      } catch (error) {
+        if (error instanceof NotFoundError) throw new ActionError('The sequence no longer exists', false);
+        if ((error as { statusCode?: number }).statusCode === 409) return { status: 'skipped', message: 'Not enrolled: the sequence is not active' };
+        throw new ActionError('Could not enroll the lead', true);
+      }
+    },
+
+    remove_from_sequence: async (node, { lead, simulate }) => {
+      const { sequenceId } = node.config as NodeConfig<'remove_from_sequence'>;
+      if (simulate) return would('remove the lead from the selected sequence');
+      if (!lead.email?.trim()) return { status: 'skipped', message: 'The lead has no email address' };
+      const stopped = await SequenceGraphRepository.stopByEmail(ctx.tenant.workspaceId, sequenceId, lead.email, `Removed by automation ${ctx.rule.name}`);
+      return stopped ? { status: 'succeeded', message: 'Removed from sequence' } : { status: 'skipped', message: 'The lead was not active in that sequence' };
     },
   };
 }
