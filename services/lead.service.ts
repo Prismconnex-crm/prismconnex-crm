@@ -22,6 +22,7 @@ import { authorize, Role } from "@/lib/rbac/authorize";
 import { WebhookService } from "@/services/webhook.service";
 import { NotificationService } from "@/services/notification.service";
 import { AutomationService } from "@/services/automation.service";
+import type { CausedBy } from "@/models/automation";
 import { eventKey, previewNotification } from "@/lib/automation/rules";
 import type { AutomationLead } from "@/models/automation";
 
@@ -73,7 +74,8 @@ const CONVERT_ONLY = "A lead becomes Converted only through Convert to Deal.";
  * create, edit, assign and convert; only ADMIN can delete.
  */
 export class LeadService {
-    constructor(private tenant: TenantContext) { }
+    /** `automation` is set when an automation step makes the change, for loop prevention. */
+    constructor(private tenant: TenantContext, private automation?: CausedBy) { }
 
     async list(query: LeadListQuery): Promise<LeadListDTO> {
         authorize(this.tenant, Role.VIEWER);

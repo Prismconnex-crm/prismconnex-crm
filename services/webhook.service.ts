@@ -331,6 +331,19 @@ export class WebhookService {
         return { ...updated, endpoint: { name: endpoint.name } };
     }
 
+    /**
+     * Delivers one signed event to one endpoint of this workspace (automation
+     * "webhook" action). Inactive endpoints are refused; the delivery is recorded
+     * like any other.
+     */
+    async sendToEndpoint(endpointId: string, event: string, data: unknown): Promise<{ status: string; errorMessage?: string | null }> {
+        await WebhookRepository.assertReady();
+        const endpoint = await this.requireEndpoint(endpointId);
+        if (!endpoint.isActive) return { status: "FAILED", errorMessage: "Webhook endpoint is turned off." };
+        const delivery = await this.deliver(endpoint, event, data);
+        return { status: delivery.status, errorMessage: delivery.errorMessage };
+    }
+
     private async requireEndpoint(id: string) {
         const endpoint = await WebhookRepository.findEndpoint(this.tenant.workspaceId, id);
         if (!endpoint) throw new NotFoundError("Webhook endpoint not found in this workspace.");
