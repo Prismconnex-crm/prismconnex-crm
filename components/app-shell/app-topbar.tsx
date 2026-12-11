@@ -22,6 +22,8 @@ import {
   ShieldAlert,
   Trash2,
   CheckCheck,
+  Mail,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -33,6 +35,7 @@ import { signOutAndRedirect } from "@/lib/auth/sign-out-client";
 import { AVATAR_CHANGED_EVENT, type AvatarChangedDetail } from "@/lib/profile-events";
 import type { AppShellUser } from "./app-shell";
 import { useNotifications } from "@/hooks/use-notifications";
+import { useNewMailPopup } from "@/hooks/use-new-mail-popup";
 
 function relativeTime(date: Date) {
   let value = Math.round((date.getTime() - Date.now()) / 1000);
@@ -81,6 +84,7 @@ export function AppTopbar({
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationFeed = useNotifications();
+  const newMail = useNewMailPopup();
   const [viewerOpen, setViewerOpen] = useState(false);
 
   // Falls back to the email local-part, then a neutral label, so the topbar
@@ -236,6 +240,20 @@ export function AppTopbar({
 
         {/* Notifications */}
         <div className="relative mx-1">
+          {newMail.popup && (
+            <div role="status" aria-live="polite" className="fixed inset-x-3 top-20 z-[70] flex gap-3 rounded-xl border border-indigo-200 bg-white p-4 shadow-xl dark:border-indigo-500/30 dark:bg-[#111B2E] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-80">
+              <Mail className="mt-0.5 size-5 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => {
+                const href = newMail.popup?.provider === "gmail" ? "/app/gmail" : `/app/outlook?provider=${newMail.popup?.provider}`;
+                newMail.dismiss(); setNotificationsOpen(false); router.push(href);
+              }}>
+                <span className="block break-words text-sm font-semibold text-slate-900 dark:text-white">You received mail from {newMail.popup.sender}</span>
+                <span className="mt-1 block truncate text-xs text-slate-500 dark:text-slate-400">{newMail.popup.subject || "(No subject)"}</span>
+                <span className="mt-2 block text-xs font-medium text-indigo-600 dark:text-indigo-300">Open {newMail.popup.provider === "gmail" ? "Gmail" : newMail.popup.provider === "microsoft365" ? "Microsoft 365" : "Outlook"}</span>
+              </button>
+              <button type="button" aria-label="Dismiss new mail notification" onClick={newMail.dismiss} className="self-start rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"><X className="size-4" /></button>
+            </div>
+          )}
           <button
             type="button"
             aria-haspopup="dialog"
