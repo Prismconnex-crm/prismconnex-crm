@@ -184,6 +184,11 @@ export type CompanyContactView = Omit<CompanyContact, "email"> & {
   email: import("@/models/contact-reveal").ProtectedEmail | null;
   /** The paper-plane should become a mailto: once the email is revealed. */
   mailtoMessaging?: boolean;
+  /**
+   * Opaque id for list memberships (lib/contact-lists/contact-key.ts); null
+   * when the row has nothing to identify the person by.
+   */
+  listKey?: string | null;
 };
 
 type ContactFile = { domain: string; source: string; contacts: CompanyContact[] };

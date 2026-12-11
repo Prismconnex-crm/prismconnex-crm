@@ -626,6 +626,7 @@ export function BettExhibitorProfile({
                 alwaysShowIcons={data.contactIconsAlways}
                 limit={COMPANY_PEOPLE_PREVIEW}
                 viewMoreHref={companyPeopleHref(exhibitor.id, exhibitor.name)}
+                exhibitorId={exhibitor.id}
               />
             ) : contactName || exhibitor.designation || exhibitor.email ? (
               <Panel>

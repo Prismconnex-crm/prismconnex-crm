@@ -6,6 +6,8 @@ import type { CompanyContactView } from "@/lib/companies/company-contacts";
 import { RevealableEmail, RevealQuotaBadge } from "@/components/contact-reveal/revealable-email";
 import { useContactReveal } from "@/components/contact-reveal/reveal-provider";
 import type { ProtectedEmail } from "@/models/contact-reveal";
+import { ContactListsProvider } from "@/components/contact-lists/contact-lists-provider";
+import { ListsCell } from "@/components/contact-lists/lists-cell";
 
 /**
  * People tab table for a company with an imported contact list
@@ -30,6 +32,8 @@ const COLUMNS = [
   "Email ID",
   "Mobile Number",
   "Country",
+  // "Add to list" button plus a compact tag for the contact's lists.
+  "Lists",
 ] as const;
 
 /**
@@ -163,6 +167,7 @@ export function CompanyPeopleTable({
   alwaysShowIcons = false,
   limit,
   viewMoreHref,
+  exhibitorId,
 }: {
   contacts: CompanyContactView[];
   /** Keep both contact icons on rows without a LinkedIn URL (inert) instead of "-". */
@@ -170,10 +175,14 @@ export function CompanyPeopleTable({
   /** Show at most this many rows; with `viewMoreHref`, a "View more" link covers the rest. */
   limit?: number;
   viewMoreHref?: string;
+  /** The company page the table sits on; recorded with a list membership. */
+  exhibitorId?: string | null;
 }) {
   const visible = limit !== undefined && limit >= 0 ? contacts.slice(0, limit) : contacts;
   const hasMore = visible.length < contacts.length;
+  const listKeys = visible.flatMap((contact) => (contact.listKey ? [contact.listKey] : []));
   return (
+    <ContactListsProvider contactKeys={listKeys}>
     <div className="space-y-2">
     {visible.some((contact) => contact.email?.state === "masked") ? (
       <div className="flex justify-end">
@@ -182,7 +191,7 @@ export function CompanyPeopleTable({
     ) : null}
     <div className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm dark:border-[#22304A] dark:bg-[#111B2E]">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1200px] text-left">
+        <table className="w-full min-w-[1320px] text-left">
           <thead className="bg-slate-50 dark:bg-[#0B1220]">
             <tr className="border-b border-slate-200 dark:border-[#22304A]">
               {COLUMNS.map((column) => (
@@ -254,6 +263,9 @@ export function CompanyPeopleTable({
                   )}
                 </td>
                 <td className={CELL}>{contact.country ?? <Empty />}</td>
+                <td className="px-4">
+                  <ListsCell contact={contact} exhibitorId={exhibitorId} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -272,5 +284,6 @@ export function CompanyPeopleTable({
       ) : null}
     </div>
     </div>
+    </ContactListsProvider>
   );
 }

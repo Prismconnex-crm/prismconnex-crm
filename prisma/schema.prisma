@@ -170,6 +170,8 @@ model Workspace {
   webhookDeliveries WebhookDelivery[]
   notifications Notification[]
   pushSubscriptions PushSubscription[]
+  contactLists           ContactList[]
+  contactListMembers     ContactListMember[]
 }
 
 model WorkspaceCalendarEvent {
@@ -540,6 +542,52 @@ model CompanyContact {
 
   @@unique([companyId, fullName])
   @@index([companyId])
+}
+
+/// A workspace's named list of contacts ("Add to list" on a company's People
+/// tab). See services/contact-list.service.ts.
+model ContactList {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  /// lower(trim(name)): names are unique per workspace, case-insensitively.
+  nameKey     String
+  /// CRM User.id of the creator; kept (as null) if that user is removed.
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members   ContactListMember[]
+
+  @@unique([workspaceId, nameKey])
+  @@index([workspaceId, createdAt])
+}
+
+/// One contact on one list. People-table contacts come from shared sources
+/// with no row id (imported lists, Prospeo, the show directory), so a member
+/// is keyed by `contactKey` — an HMAC the server derives from the contact's
+/// identity (lib/contact-lists/contact-key.ts), never the email itself, so a
+/// list never reveals an address the workspace has not unlocked.
+model ContactListMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  listId      String
+  contactKey  String
+  /// Snapshot for showing the list on its own later; no email or mobile.
+  fullName    String
+  company     String?
+  jobTitle    String?
+  /// EventExhibitor.id the contact was added from.
+  exhibitorId String?
+  addedById   String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  list      ContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, contactKey])
+  @@index([workspaceId, contactKey])
 }
 
 // Bookmarks into the shared SQLite discovery dataset. `snapshot` carries the

@@ -7,6 +7,7 @@ import { AppTopbar } from "./app-topbar";
 import { SidebarProvider } from "./sidebar-context";
 import { AssistantConversationProvider } from "@/components/assistant/assistant-provider";
 import { ContactRevealProvider } from "@/components/contact-reveal/reveal-provider";
+import { ToasterProvider } from "@/components/ui/toaster";
 import { CopilotWidget } from "@/components/ai-copilot/copilot-widget";
 
 /** Identity shown in the topbar, resolved server-side by app/(app)/app/layout.tsx. */
@@ -40,6 +41,8 @@ export function AppShell({
       <AssistantConversationProvider>
         {/* Masked contact emails: reveal quota + upgrade modal, shared by every page. */}
         <ContactRevealProvider>
+        {/* Success/error toasts for every /app page (useToast). */}
+        <ToasterProvider>
         <div className="flex h-screen w-full overflow-hidden bg-background">
           <AppSidebar open={openMobile} onClose={() => setOpenMobile(false)} />
           <div className="flex min-w-0 flex-1 flex-col h-screen overflow-hidden transition-all duration-300">
@@ -54,6 +57,7 @@ export function AppShell({
         <Suspense fallback={null}>
           <CopilotWidget />
         </Suspense>
+        </ToasterProvider>
         </ContactRevealProvider>
       </AssistantConversationProvider>
     </SidebarProvider>

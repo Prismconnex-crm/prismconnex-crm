@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { alwaysShowContactIcons, getCompanyContacts, type CompanyContact } from "@/lib/companies/company-contacts";
 import { prospeoTargetFor } from "@/lib/prospeo/pilot";
 import { listProspeoContacts } from "@/lib/prospeo/service";
+import { contactListKey } from "@/lib/contact-lists/contact-key";
 import { findShowEventsBySlug } from "@/lib/find-shows/catalog";
 import { ContactRevealService } from "@/services/contact-reveal.service";
 
@@ -172,6 +173,8 @@ export async function loadExhibitorProfile(id: string, viewer: ExhibitorProfileV
     ...(contact.messagingUrl?.toLowerCase().startsWith("mailto:")
       ? { messagingUrl: null, mailtoMessaging: true }
       : { messagingUrl: contact.messagingUrl ?? null }),
+    // Derived from the raw email server-side; the key reveals nothing about it.
+    listKey: contactListKey(contact, exhibitor.companyName),
   })) ?? null;
 
   return {

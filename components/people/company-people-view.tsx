@@ -99,7 +99,7 @@ export function CompanyPeopleView({ exhibitorId, companyName }: { exhibitorId: s
             ) : state.contacts.length === 0 ? (
                 <EmptyState title="No people yet" hint={`No contacts are stored for ${state.name}.`} onClear={clear} />
             ) : (
-                <CompanyPeopleTable contacts={state.contacts} alwaysShowIcons={state.alwaysShowIcons} />
+                <CompanyPeopleTable contacts={state.contacts} alwaysShowIcons={state.alwaysShowIcons} exhibitorId={exhibitorId} />
             )}
         </div>
     );
