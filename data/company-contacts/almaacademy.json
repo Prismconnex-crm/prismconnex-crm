@@ -1,0 +1,56 @@
+{
+  "domain": "almaacademy",
+  "source": "contacts_all_companies.xlsx",
+  "contacts": [
+    {
+      "fullName": "Rakesh Vadi",
+      "company": "Alma Academy",
+      "jobTitle": "Director",
+      "email": null,
+      "mobile": null,
+      "country": "India",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Betty Pimentel Calvet",
+      "company": "Alma Academy",
+      "jobTitle": "FORMATRICE CERTIBIOCIDE",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alexis Wernet",
+      "company": "Alma Academy",
+      "jobTitle": "Entraineur boxe anglaise",
+      "email": null,
+      "mobile": null,
+      "country": "Luxembourg",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Chibuzor Anthony",
+      "company": "Alma Academy",
+      "jobTitle": "Assistant",
+      "email": null,
+      "mobile": null,
+      "country": "Nigeria",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Yasmin Haris",
+      "company": "Alma Academy",
+      "jobTitle": "Tutor",
+      "email": null,
+      "mobile": null,
+      "country": "Malaysia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

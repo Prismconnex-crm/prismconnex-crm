@@ -1,0 +1,236 @@
+{
+  "domain": "3dcelo.com",
+  "source": "contacts_added_to_excel.xlsx",
+  "contacts": [
+    {
+      "fullName": "Léopold Lanne",
+      "company": "3Dcelo",
+      "jobTitle": "Co-founder",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Louis Christen",
+      "company": "3Dcelo",
+      "jobTitle": "Responsable de production",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Marianne Le Marc'Hadour",
+      "company": "3Dcelo",
+      "jobTitle": "Directrice opérations et QARA",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dorsaf Karoui",
+      "company": "3Dcelo",
+      "jobTitle": "Designer CAD/CAM",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mahmoud Kallel",
+      "company": "3Dcelo",
+      "jobTitle": "Manager",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Samy Chahal",
+      "company": "3Dcelo",
+      "jobTitle": "Technical Account Manager Junior | Digital Prosthetics & CAD/CAM Dental Tech",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Guillaume Perre",
+      "company": "3Dcelo",
+      "jobTitle": "Prothésiste dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dilara Harputoglu",
+      "company": "3Dcelo",
+      "jobTitle": "Prothesiste dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julien Deviller",
+      "company": "3Dcelo",
+      "jobTitle": "Software Engineer",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Carla Rosani",
+      "company": "3Dcelo",
+      "jobTitle": "Alternante en prothèse dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Camille Le Bideau",
+      "company": "3Dcelo",
+      "jobTitle": "Technicienne dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jamil Hanna",
+      "company": "3Dcelo",
+      "jobTitle": "Dental Laboratory Technician",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Balthazar Leruste",
+      "company": "3Dcelo",
+      "jobTitle": "Prothésiste dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Coline Guinand",
+      "company": "3Dcelo",
+      "jobTitle": "Prothésiste dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "George Aboud",
+      "company": "3Dcelo",
+      "jobTitle": "Céramiste",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nesrine Tlili",
+      "company": "3Dcelo",
+      "jobTitle": "Senior Digital Dental Solutions Specialist",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "Morocco",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Léa Hemmerlin",
+      "company": "3Dcelo",
+      "jobTitle": "Planificatrice implantaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Chaïmâa Zekri",
+      "company": "3Dcelo",
+      "jobTitle": "Ingénieur qualité",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Fiora Lebon",
+      "company": "3Dcelo",
+      "jobTitle": "Responsable produit",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Héloïse Chastanet",
+      "company": "3Dcelo",
+      "jobTitle": "Alternante prothésiste dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Léo Celo",
+      "company": "3Dcelo",
+      "jobTitle": "Growth Hacker",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anaïs B",
+      "company": "3Dcelo",
+      "jobTitle": "Technicien dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Fares Attia",
+      "company": "3Dcelo",
+      "jobTitle": "Responsable de Compte | 3Dcelo — Laboratoire de Prothèse Dentaire",
+      "email": null,
+      "mobile": "+33188468250",
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

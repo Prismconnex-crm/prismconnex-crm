@@ -153,6 +153,55 @@ import wiris from "@/data/company-contacts/wiris.com.json";
 // 2026-11-25 from ZAGG_Zioxi_Contacts.xlsx (--only-company each; Zioxi minus one Egypt outlier).
 import zagg from "@/data/company-contacts/zagg.com.json";
 import zioxi from "@/data/company-contacts/zioxi.com.json";
+// 2026-12-03 Aestetica Napoli exhibitors from contacts_all_companies.xlsx (no websites → name match).
+// 2026-12-03 (owner's follow-up): all 109 rows imported, incl. Alfa Medical (linked to the Aestetica
+// record by exhibitor id), Alma Academy, and Beauty Services (linked by id to Aestetica "Beauty Service").
+import manMade1821 from "@/data/company-contacts/1821manmade.json";
+import aestheticSystems from "@/data/company-contacts/aestheticsystems.json";
+import biotecItalia from "@/data/company-contacts/biotecitalia.json";
+import alfaMedicalAestetica from "@/data/company-contacts/alfamedical-aestetica.json";
+import almaAcademy from "@/data/company-contacts/almaacademy.json";
+import beautyServices from "@/data/company-contacts/beautyservices.json";
+// 2026-12-03 contacts_added_to_excel.xlsx — ADF Congrès Paris 2026 dental exhibitors.
+import dental3dStore from "@/data/company-contacts/3ddentalstore.fr.json";
+import dental3dcelo from "@/data/company-contacts/3dcelo.com.json";
+import dental3mcConcept from "@/data/company-contacts/3mc-concept.fr.json";
+import dental3shape from "@/data/company-contacts/3shape.com.json";
+import dentalAdec from "@/data/company-contacts/a-dec.fr.json";
+import dentalActeon from "@/data/company-contacts/acteon-adf.json";
+// 2026-12-05 Prospeo_Company_Contacts_Ready.xlsx — Advanced Engineering Belgium (Ghent 2027)
+// exhibitors, written by scripts/import-exhibitor-contacts-workbook.mjs with
+// scripts/contact-imports/advanced-engineering-belgium-2027.json. Linked by exhibitor id
+// (EXHIBITOR_ID_FALLBACKS), so 4C (also at METSTRADE, same domain) and Eurocircuits
+// (also at Elektronikmässan) get these lists on this show only.
+import aeb4cccc from "@/data/company-contacts/4cccc-aeb.json";
+import aeb7c7 from "@/data/company-contacts/7c7engineering-aeb.json";
+import aebAlcom from "@/data/company-contacts/alcom-electronics-aeb.json";
+import aebBrabant from "@/data/company-contacts/brabant-engineering-aeb.json";
+import aebComdes from "@/data/company-contacts/comdes-aeb.json";
+import aebDemcon from "@/data/company-contacts/demcon-aeb.json";
+import aebEbv from "@/data/company-contacts/ebv-elektronik-aeb.json";
+import aebEurocircuits from "@/data/company-contacts/eurocircuits-aeb.json";
+import aebGroupSsl from "@/data/company-contacts/group-ssl-europe-aeb.json";
+import aebInnomatix from "@/data/company-contacts/innomatix-aeb.json";
+import aebInvisto from "@/data/company-contacts/invisto-aeb.json";
+import aebIsatronick from "@/data/company-contacts/isatronick-aeb.json";
+// 2026-12-05 KUK_NCAB_Contacts.xlsx — nine more Advanced Engineering Belgium exhibitors
+// (mapping: scripts/contact-imports/advanced-engineering-belgium-2027-kuk-ncab.json).
+// Linked by exhibitor id: KUK Coils, Phoenix Contact, Rutronik, NCAB and VIRO also exhibit
+// at other shows, which keep their own (empty) People tabs.
+import aebKuk from "@/data/company-contacts/kuk-coils-aeb.json";
+import aebNcab from "@/data/company-contacts/ncab-benelux-aeb.json";
+import aebNinix from "@/data/company-contacts/ninix-aeb.json";
+import aebPhoenix from "@/data/company-contacts/phoenix-contact-aeb.json";
+import aebPilipili from "@/data/company-contacts/pilipili-aeb.json";
+import aebRutronik from "@/data/company-contacts/rutronik-aeb.json";
+import aebSmans from "@/data/company-contacts/smans-aeb.json";
+import aebVink from "@/data/company-contacts/vink-aeb.json";
+import aebViro from "@/data/company-contacts/viro-aeb.json";
+// 2026-12-05 Adeka_Corporation_Contacts.xlsx — "ADEKA CORPORATION" at Adhesion & Bonding Expo
+// Tokyo 2026 only (by exhibitor id; the ADEKA Europe/Polymer records at other shows are untouched).
+import adekaAbTokyo from "@/data/company-contacts/adeka-abtokyo.json";
 import communityPlaythings from "@/data/company-contacts/communityplaythings.co.uk.json";
 
 export type CompanyContact = {
@@ -320,6 +369,40 @@ const CONTACT_FILES: Record<string, ContactFile> = {
   [wiris.domain]: wiris as ContactFile,
   [zagg.domain]: zagg as ContactFile,
   [zioxi.domain]: zioxi as ContactFile,
+  [manMade1821.domain]: manMade1821 as ContactFile,
+  [aestheticSystems.domain]: aestheticSystems as ContactFile,
+  [biotecItalia.domain]: biotecItalia as ContactFile,
+  [alfaMedicalAestetica.domain]: alfaMedicalAestetica as ContactFile,
+  [almaAcademy.domain]: almaAcademy as ContactFile,
+  [beautyServices.domain]: beautyServices as ContactFile,
+  [dental3dStore.domain]: dental3dStore as ContactFile,
+  [dental3dcelo.domain]: dental3dcelo as ContactFile,
+  [dental3mcConcept.domain]: dental3mcConcept as ContactFile,
+  [dental3shape.domain]: dental3shape as ContactFile,
+  [dentalAdec.domain]: dentalAdec as ContactFile,
+  [dentalActeon.domain]: dentalActeon as ContactFile,
+  [aeb4cccc.domain]: aeb4cccc as ContactFile,
+  [aeb7c7.domain]: aeb7c7 as ContactFile,
+  [aebAlcom.domain]: aebAlcom as ContactFile,
+  [aebBrabant.domain]: aebBrabant as ContactFile,
+  [aebComdes.domain]: aebComdes as ContactFile,
+  [aebDemcon.domain]: aebDemcon as ContactFile,
+  [aebEbv.domain]: aebEbv as ContactFile,
+  [aebEurocircuits.domain]: aebEurocircuits as ContactFile,
+  [aebGroupSsl.domain]: aebGroupSsl as ContactFile,
+  [aebInnomatix.domain]: aebInnomatix as ContactFile,
+  [aebInvisto.domain]: aebInvisto as ContactFile,
+  [aebIsatronick.domain]: aebIsatronick as ContactFile,
+  [aebKuk.domain]: aebKuk as ContactFile,
+  [aebNcab.domain]: aebNcab as ContactFile,
+  [aebNinix.domain]: aebNinix as ContactFile,
+  [aebPhoenix.domain]: aebPhoenix as ContactFile,
+  [aebPilipili.domain]: aebPilipili as ContactFile,
+  [aebRutronik.domain]: aebRutronik as ContactFile,
+  [aebSmans.domain]: aebSmans as ContactFile,
+  [aebVink.domain]: aebVink as ContactFile,
+  [aebViro.domain]: aebViro as ContactFile,
+  [adekaAbTokyo.domain]: adekaAbTokyo as ContactFile,
 };
 
 /**
@@ -369,6 +452,20 @@ const PAPER_PLANE_MAILTO = new Set([
   // 2026-11-25 ZAGG_Zioxi_Contacts.xlsx.
   "zagg.com",
   "zioxi.com",
+  // 2026-12-03 Aestetica Napoli exhibitors.
+  "1821manmade",
+  "aestheticsystems",
+  "biotecitalia",
+  "alfamedical-aestetica",
+  "almaacademy",
+  "beautyservices",
+  // 2026-12-03 ADF Congrès Paris dental exhibitors.
+  "3ddentalstore.fr",
+  "3dcelo.com",
+  "3mc-concept.fr",
+  "3shape.com",
+  "a-dec.fr",
+  "acteon-adf",
 ]);
 
 /**
@@ -545,6 +642,11 @@ const MOBILE_OVERRIDES: Record<string, string> = {
   // 2026-11-25 ZAGG_Zioxi_Contacts.xlsx — owner-supplied, match the BETT directory phones.
   "zagg.com": "+1-800-700-9244",
   "zioxi.com": "44 1844 280123",
+  // 2026-12-03 ADF Congrès Paris — owner-supplied, each for its own company only.
+  // 3Dcelo: owner-corrected 2026-12-03 to the ADF directory phone (never the earlier 8884567890).
+  "3dcelo.com": "+33188468250",
+  // A-dec (ADF exhibitor a-dec.fr only — not A-dec Dental UK); matches the ADF directory phone.
+  "a-dec.fr": "0148133738",
 };
 
 /** The show directory's own named contact, as stored on EventExhibitor. */
@@ -558,6 +660,8 @@ export type DirectoryContact = {
   personLinkedInUrl: string | null;
   companyLinkedInUrl: string | null;
   companyName: string;
+  /** EventExhibitor.id — lets EXHIBITOR_ID_FALLBACKS pick one show's record when several share a name. */
+  id?: string;
 };
 
 /** Case- and punctuation-insensitive; keeps non-Latin letters (no `u` flag — tsconfig has no target). */
@@ -578,6 +682,11 @@ const NAME_FALLBACKS: Record<string, string> = {
   [nameKey("Teachers Talk Radio")]: "teacherstalkradio",
   // BETT lists TopIQ with no website (only exhibitor of that exact name).
   [nameKey("TopIQ")]: "topiq",
+  // Aestetica Napoli 2026 exhibitors, listed with no website (each the only exhibitor of that name).
+  [nameKey("18.21 MAN MADE")]: "1821manmade",
+  [nameKey("Aesthetic Systems")]: "aestheticsystems",
+  [nameKey("BIOTEC ITALIA")]: "biotecitalia",
+  [nameKey("Alma Academy")]: "almaacademy",
 };
 
 const blank = (value: string | null | undefined) => !value || !value.trim();
@@ -627,15 +736,66 @@ function linkedInBelongsTo(
 }
 
 /**
- * The contact-file key for an exhibitor: its domain, or — for exhibitors the
- * directory published without a website — an exact (normalised) company-name
- * match. The name fallback is never used when a domain exists.
+ * The contact-file key for an exhibitor: an explicit per-exhibitor id mapping
+ * first (for records whose website is shared or not their own, e.g. ACTEON
+ * GROUP lists linktr.ee), then its domain, then — for exhibitors the directory
+ * published without a website — an exact (normalised) company-name match.
+ * The name fallback is never used when a domain exists.
  */
-function resolveContactKey(domain: string | null, companyName?: string | null): string | null {
+function resolveContactKey(
+  domain: string | null,
+  companyName?: string | null,
+  exhibitorId?: string | null
+): string | null {
   return (
-    domain?.toLowerCase() || (companyName ? NAME_FALLBACKS[nameKey(companyName)] : undefined) || null
+    (exhibitorId ? EXHIBITOR_ID_FALLBACKS[exhibitorId] : undefined) ||
+    domain?.toLowerCase() ||
+    (companyName ? NAME_FALLBACKS[nameKey(companyName)] : undefined) ||
+    null
   );
 }
+
+/**
+ * Exhibitor id → contact-file key, for a website-less exhibitor whose name is
+ * shared by other shows' exhibitors (a name fallback would attach the list to
+ * all of them), or whose website is not its own domain. Checked before the
+ * domain and NAME_FALLBACKS; only these exact records match.
+ */
+const EXHIBITOR_ID_FALLBACKS: Record<string, string> = {
+  // Aestetica Napoli 2026 "ALFA MEDICAL" — not the Alfa Medical at CCR London or Salon Look Madrid.
+  "c5a11e5e-3668-4d6f-8f15-9a495d0de6da": "alfamedical-aestetica",
+  // Aestetica Napoli 2026 "Beauty Service" (stand 336) — the workbook writes it "Beauty Services".
+  // Linked by id, so "Lalique Beauty Services" (Paris Packaging Week) can never match.
+  "75521e35-eff4-4149-a903-a0a33423d972": "beautyservices",
+  // ADF Congrès Paris 2026 "ACTEON GROUP" — its website is linktr.ee/acteon.group, so the
+  // domain key would be "linktr.ee". Not Acteon (ADIPEC, acteon.com) or Acteon UK.
+  "5d2adfa9-2302-4455-add5-922871b7ec73": "acteon-adf",
+  // Advanced Engineering Belgium, Ghent 2027 — only these records (see the imports above).
+  "21bdd992-17ab-4911-a88d-ee8bac2c9d7d": "4cccc-aeb",
+  "c85fac38-625b-4852-a88b-e10ce2757168": "7c7engineering-aeb",
+  "4b481138-444e-4f9e-b02e-b0acd18353ae": "alcom-electronics-aeb",
+  "df8ba235-b917-4736-92e2-39b9e7b0d960": "brabant-engineering-aeb",
+  "6fd142f0-146d-46cb-952c-cd3d58be1755": "comdes-aeb",
+  "28b4bb13-d036-464e-b5ca-7286b7bebc91": "demcon-aeb",
+  "512a6ab8-5dce-41d5-82b7-4d19b8673640": "ebv-elektronik-aeb",
+  "9b72b593-7749-4f30-9f1d-6ee5da4344d1": "eurocircuits-aeb",
+  "8762c071-6d7d-4125-ac47-23ff20934119": "group-ssl-europe-aeb",
+  "496150c4-fd97-4144-9583-6524d92d0836": "innomatix-aeb",
+  "228137bd-9372-49c4-bf99-123dcd6fd338": "invisto-aeb",
+  "a8ca2bc4-3975-400a-8dfb-32b758974329": "isatronick-aeb",
+  // KUK_NCAB_Contacts.xlsx batch (same show).
+  "dfbef6cf-b5ac-43a5-97ab-edd59f4f9319": "kuk-coils-aeb",
+  "db8aa465-5121-4397-87f3-2218534115e4": "ncab-benelux-aeb",
+  "05f9a164-d733-4a3e-b6e6-debcbc5934b4": "ninix-aeb",
+  "5d158edf-4450-4f36-a4b0-d604f8274ff9": "phoenix-contact-aeb",
+  "57c2539e-509a-4f60-b7c1-1dfdb31540f1": "pilipili-aeb",
+  "51a2199d-8cec-4a21-9af3-c159706c219c": "rutronik-aeb",
+  "99b56d7f-0617-4152-b3f4-afb0c6b0d286": "smans-aeb",
+  "da4c6cc0-9210-4a42-8df4-b7a00f6ef10a": "vink-aeb",
+  "30f90ee2-8b30-4185-9912-637a6c3f0006": "viro-aeb",
+  // Adhesion & Bonding Expo Tokyo 2026 "ADEKA CORPORATION" (no website).
+  "96ff7466-75ee-4d19-b9b7-803f1985c45c": "adeka-abtokyo",
+};
 
 /**
  * Companies whose People table shows the LinkedIn + paper-plane pair on every
@@ -770,10 +930,50 @@ const ALWAYS_SHOW_CONTACT_ICONS = new Set([
   "wiris.com",
   "zagg.com",
   "zioxi.com",
+  "1821manmade",
+  "aestheticsystems",
+  "biotecitalia",
+  "alfamedical-aestetica",
+  "almaacademy",
+  "beautyservices",
+  // 2026-12-03 ADF Congrès Paris dental exhibitors.
+  "3ddentalstore.fr",
+  "3dcelo.com",
+  "3mc-concept.fr",
+  "3shape.com",
+  "a-dec.fr",
+  "acteon-adf",
+  // 2026-12-05 Advanced Engineering Belgium (Ghent 2027) exhibitors.
+  "4cccc-aeb",
+  "7c7engineering-aeb",
+  "alcom-electronics-aeb",
+  "brabant-engineering-aeb",
+  "comdes-aeb",
+  "demcon-aeb",
+  "ebv-elektronik-aeb",
+  "eurocircuits-aeb",
+  "group-ssl-europe-aeb",
+  "innomatix-aeb",
+  "invisto-aeb",
+  "isatronick-aeb",
+  "kuk-coils-aeb",
+  "ncab-benelux-aeb",
+  "ninix-aeb",
+  "phoenix-contact-aeb",
+  "pilipili-aeb",
+  "rutronik-aeb",
+  "smans-aeb",
+  "vink-aeb",
+  "viro-aeb",
+  "adeka-abtokyo",
 ]);
 
-export function alwaysShowContactIcons(domain: string | null, companyName?: string | null): boolean {
-  const key = resolveContactKey(domain, companyName);
+export function alwaysShowContactIcons(
+  domain: string | null,
+  companyName?: string | null,
+  exhibitorId?: string | null
+): boolean {
+  const key = resolveContactKey(domain, companyName, exhibitorId);
   return key ? ALWAYS_SHOW_CONTACT_ICONS.has(key) : false;
 }
 
@@ -797,7 +997,9 @@ export function getCompanyContacts(
    */
   extraContacts: CompanyContact[] = []
 ): CompanyContact[] | null {
-  const key = resolveContactKey(domain, directory?.companyName) ?? (extraContacts.length ? domain?.toLowerCase() ?? null : null);
+  const key =
+    resolveContactKey(domain, directory?.companyName, directory?.id) ??
+    (extraContacts.length ? domain?.toLowerCase() ?? null : null);
   if (!key) return null;
   const file = CONTACT_FILES[key];
   if (!file && extraContacts.length === 0) return null;

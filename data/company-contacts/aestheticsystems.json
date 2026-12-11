@@ -1,0 +1,16 @@
+{
+  "domain": "aestheticsystems",
+  "source": "contacts_all_companies.xlsx",
+  "contacts": [
+    {
+      "fullName": "Dalila Gargaro",
+      "company": "Aesthetic Systems",
+      "jobTitle": "Responsabile dell’amministrazione",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

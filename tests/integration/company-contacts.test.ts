@@ -1886,6 +1886,241 @@ describe("company contacts", () => {
     });
   });
 
+  describe("2026-12-03 Aestetica Napoli exhibitors from contacts_all_companies.xlsx", () => {
+    const empty = { firstName: null, lastName: null, designation: null, email: null, phone: null, country: null, personLinkedInUrl: null, companyLinkedInUrl: null };
+    const forName = (companyName: string) => getCompanyContacts(null, { companyName, ...empty });
+
+    it("finds each exhibitor by its exact (website-less) name with only its own contacts", () => {
+      const bio = forName("BIOTEC ITALIA")!;
+      expect(bio).toHaveLength(58);
+      expect(bio.every((c) => c.company === "Biotec Italia" && c.mobile === null)).toBe(true);
+      expect(forName("Aesthetic Systems")!.map((c) => c.fullName)).toEqual(["Dalila Gargaro"]);
+      const manMade = forName("18.21 MAN MADE")!;
+      expect(manMade).toHaveLength(4);
+      expect(manMade.slice(0, 2).map((c) => c.fullName)).toEqual(["Aston L.", "Joycelynn G."]);
+      expect(forName("Alma Academy")!).toHaveLength(5);
+      for (const n of ["BIOTEC ITALIA", "Aesthetic Systems", "18.21 MAN MADE", "Alma Academy"]) {
+        expect(alwaysShowContactIcons(null, n)).toBe(true);
+      }
+    });
+
+    it("imports all 109 workbook rows with no mobile numbers (owner: keep blank)", async () => {
+      const keys = ["1821manmade", "aestheticsystems", "alfamedical-aestetica", "almaacademy", "beautyservices", "biotecitalia"];
+      const counts = await Promise.all(
+        keys.map(async (k) => (await import(`@/data/company-contacts/${k}.json`)).default.contacts as Array<{ mobile: string | null }>)
+      );
+      expect(counts.map((c) => c.length)).toEqual([4, 1, 25, 5, 16, 58]);
+      expect(counts.flat()).toHaveLength(109);
+      expect(counts.flat().every((c) => c.mobile === null)).toBe(true);
+    });
+
+    it("links Alfa Medical to the Aestetica Napoli record only, by exhibitor id", () => {
+      const aestetica = getCompanyContacts(null, { companyName: "ALFA MEDICAL", id: "c5a11e5e-3668-4d6f-8f15-9a495d0de6da", ...empty })!;
+      expect(aestetica).toHaveLength(25);
+      expect(alwaysShowContactIcons(null, "ALFA MEDICAL", "c5a11e5e-3668-4d6f-8f15-9a495d0de6da")).toBe(true);
+      // Same name at CCR London / Salon Look Madrid: no list.
+      expect(getCompanyContacts(null, { companyName: "Alfa Medical", id: "1f2f2389-0000-0000-0000-000000000000", ...empty })).toBeNull();
+      expect(forName("ALFA MEDICAL")).toBeNull();
+    });
+
+    it("shows Beauty Services' 16 contacts on the Aestetica 'Beauty Service' record, by exhibitor id", () => {
+      const id = "75521e35-eff4-4149-a903-a0a33423d972";
+      const list = getCompanyContacts(null, { companyName: "Beauty Service", id, ...empty })!;
+      expect(list).toHaveLength(16);
+      expect(list.every((c) => c.company === "Beauty Services" && c.mobile === null && c.email === null)).toBe(true);
+      expect(alwaysShowContactIcons(null, "Beauty Service", id)).toBe(true);
+      // Never by name: not the Lalique exhibitor, and not a bare name lookup.
+      expect(getCompanyContacts("lalique-group.com")).toBeNull();
+      expect(forName("Lalique Beauty Services")).toBeNull();
+      expect(forName("Beauty Service")).toBeNull();
+      expect(forName("Beauty Services")).toBeNull();
+    });
+  });
+
+  describe("2026-12-03 ADF Congrès Paris dental exhibitors from contacts_added_to_excel.xlsx", () => {
+    const empty = { firstName: null, lastName: null, designation: null, email: null, phone: null, country: null, personLinkedInUrl: null, companyLinkedInUrl: null };
+    const acteonId = "5d2adfa9-2302-4455-add5-922871b7ec73";
+
+    it("imports all 347 rows, each company with only its own contacts", () => {
+      const lists: Array<[string, string, number]> = [
+        ["3ddentalstore.fr", "3D Dental Store", 19],
+        ["3dcelo.com", "3Dcelo", 23],
+        ["3mc-concept.fr", "3MC Concept", 5],
+        ["3shape.com", "3Shape", 100],
+        ["a-dec.fr", "A-dec", 100],
+      ];
+      let total = 0;
+      for (const [domain, company, n] of lists) {
+        const list = getCompanyContacts(domain)!;
+        expect(list).toHaveLength(n);
+        expect(list.every((c) => c.company === company)).toBe(true);
+        expect(alwaysShowContactIcons(domain)).toBe(true);
+        total += n;
+      }
+      const acteon = getCompanyContacts("linktr.ee", { companyName: "ACTEON GROUP", id: acteonId, ...empty })!;
+      expect(acteon).toHaveLength(100);
+      expect(acteon.every((c) => c.company === "Acteon Group" && c.mobile === null)).toBe(true);
+      expect(acteon[0].fullName).toBe("Remi Poncet");
+      expect(total + acteon.length).toBe(347);
+    });
+
+    it("gives 3Dcelo and A-dec their own numbers and no one else's", () => {
+      expect(getCompanyContacts("3dcelo.com")!.every((c) => c.mobile === "+33188468250")).toBe(true);
+      // Leading "+" and leading zero preserved; the superseded number appears nowhere.
+      const all = ["3ddentalstore.fr", "3dcelo.com", "3mc-concept.fr", "3shape.com", "a-dec.fr"].flatMap((d) => getCompanyContacts(d)!);
+      expect(all.some((c) => c.mobile === "8884567890")).toBe(false);
+      expect(getCompanyContacts("a-dec.fr")!.every((c) => c.mobile === "0148133738")).toBe(true);
+      for (const domain of ["3ddentalstore.fr", "3mc-concept.fr", "3shape.com"]) {
+        expect(getCompanyContacts(domain)!.every((c) => c.mobile === null)).toBe(true);
+      }
+    });
+
+    it("never attaches Acteon by linktr.ee or name, and leaves other A-dec/Acteon exhibitors alone", () => {
+      expect(getCompanyContacts("linktr.ee")).toBeNull();
+      expect(getCompanyContacts("linktr.ee", { companyName: "ACTEON GROUP", id: "other-id", ...empty })).toBeNull();
+      expect(getCompanyContacts("acteon.com")).toBeNull();
+      expect(getCompanyContacts("acteongroup.co.uk")).toBeNull();
+      expect(getCompanyContacts("unitedkingdom.a-dec.com")).toBeNull();
+      expect(getCompanyContacts(null, { companyName: "A-dec Dental UK Ltd", ...empty })).toBeNull();
+      expect(alwaysShowContactIcons("linktr.ee", "ACTEON GROUP", acteonId)).toBe(true);
+      expect(alwaysShowContactIcons("linktr.ee", "ACTEON GROUP")).toBe(false);
+    });
+  });
+
+  describe("Advanced Engineering Belgium 2027 (Prospeo_Company_Contacts_Ready.xlsx)", () => {
+    const empty = { firstName: null, lastName: null, designation: null, email: null, phone: null, country: null, personLinkedInUrl: null, companyLinkedInUrl: null };
+    // [CRM exhibitor id, CRM name, website domain or null, sheet company name, source rows]
+    const companies: [string, string, string | null, string, number][] = [
+      ["21bdd992-17ab-4911-a88d-ee8bac2c9d7d", "4C Creative CadCam Consultants", "4cccc.nl", "4C Creative CadCam Consultants", 1],
+      ["c85fac38-625b-4852-a88b-e10ce2757168", "7c7 Engineering", "7c7engineering.com", "7c7 Engineering - Electronic Design", 3],
+      ["4b481138-444e-4f9e-b02e-b0acd18353ae", "Alcom Electronics BE", null, "Alcom electronics Belgium", 98],
+      ["df8ba235-b917-4736-92e2-39b9e7b0d960", "Brabant Engineering", null, "Brabant Engineering - Neitraco Groep", 29],
+      ["6fd142f0-146d-46cb-952c-cd3d58be1755", "Comdes Componenten BV", null, "Comdes Componenten BV", 13],
+      ["28b4bb13-d036-464e-b5ca-7286b7bebc91", "Demcon", null, "Demcon", 84],
+      ["512a6ab8-5dce-41d5-82b7-4d19b8673640", "EBV ELEKTRONIK", null, "EBV Elektronik", 100],
+      ["9b72b593-7749-4f30-9f1d-6ee5da4344d1", "Eurocircuits", null, "Eurocircuits", 48],
+      ["8762c071-6d7d-4125-ac47-23ff20934119", "Group SSL Europe", null, "Group SSL Europe", 2],
+      ["496150c4-fd97-4144-9583-6524d92d0836", "Innomatix", null, "Innomatix", 7],
+      ["228137bd-9372-49c4-bf99-123dcd6fd338", "Invisto", null, "Invisto", 6],
+      ["a8ca2bc4-3975-400a-8dfb-32b758974329", "Isatronick", null, "Isatronick Bv", 5],
+    ];
+
+    it("files all 396 contacts under the right exhibitor, in Sl.No order, each with both icons", () => {
+      let total = 0;
+      const names = new Set<string>();
+      for (const [id, crmName, domain, sheetName, rows] of companies) {
+        const list = getCompanyContacts(domain, { companyName: crmName, id, ...empty })!;
+        expect(list, crmName).toHaveLength(rows);
+        expect(list.every((c) => c.company === sheetName)).toBe(true);
+        // People-tab order follows the sheet's Sl.No, no repeats.
+        const slNos = list.map((c) => (c as { slNo?: number }).slNo!);
+        expect(slNos).toEqual([...slNos].sort((a, b) => a - b));
+        expect(new Set(slNos).size).toBe(rows);
+        // No mobile numbers were supplied: blank, never a placeholder.
+        expect(list.every((c) => c.mobile === null && c.email === null)).toBe(true);
+        expect(alwaysShowContactIcons(domain, crmName, id)).toBe(true);
+        for (const c of list) names.add(`${sheetName}|${c.fullName}`);
+        total += rows;
+      }
+      expect(total).toBe(396);
+      expect(names.size).toBe(396);
+    });
+
+    it("puts the country, not the city, in Country (the export shifted the two columns)", () => {
+      const demcon = getCompanyContacts(null, { companyName: "Demcon", id: "28b4bb13-d036-464e-b5ca-7286b7bebc91", ...empty })!;
+      const manon = demcon.find((c) => c.fullName === "Manon Nijhuis")! as { country: string | null; city?: string };
+      expect(manon.country).toBe("Netherlands");
+      expect(manon.city).toBe("Enschede");
+      const fourC = getCompanyContacts("4cccc.nl", { companyName: "4C Creative CadCam Consultants", id: "21bdd992-17ab-4911-a88d-ee8bac2c9d7d", ...empty })!;
+      expect(fourC[0].country).toBe("Netherlands");
+    });
+
+    it("leaves the same companies at other shows untouched", () => {
+      // 4C at METSTRADE shares the 4cccc.nl domain; Eurocircuits is also at Elektronikmässan.
+      expect(getCompanyContacts("4cccc.nl", { companyName: "4C Creative Cad Cam Consultants", id: "a987dae0-1abc-4c36-976a-5a52402c39f5", ...empty })).toBeNull();
+      expect(alwaysShowContactIcons("4cccc.nl", "4C Creative Cad Cam Consultants", "a987dae0-1abc-4c36-976a-5a52402c39f5")).toBe(false);
+      expect(getCompanyContacts(null, { companyName: "Eurocircuits", id: "f76db731-065d-44de-abff-7a134897e2ff", ...empty })).toBeNull();
+      expect(getCompanyContacts("macawi.com", { companyName: "DEMCON macawi respiratory systems BV", id: "0c7162bb-2668-4961-9c32-37a5d8a9bce7", ...empty })).toBeNull();
+    });
+  });
+
+  describe("Advanced Engineering Belgium 2027 (KUK_NCAB_Contacts.xlsx)", () => {
+    const empty = { firstName: null, lastName: null, designation: null, email: null, phone: null, country: null, personLinkedInUrl: null, companyLinkedInUrl: null };
+    type Row = { slNo?: number; city?: string | null; industry?: string | null; seniority?: string | null };
+    const companies: [string, string, string, number][] = [
+      ["dfbef6cf-b5ac-43a5-97ab-edd59f4f9319", "KUK Coils", "KUK Coils", 67],
+      ["db8aa465-5121-4397-87f3-2218534115e4", "NCAB Group Benelux", "NCAB Group Benelux", 29],
+      ["05f9a164-d733-4a3e-b6e6-debcbc5934b4", "Ninix Technologies", "NiniX Technologies", 21],
+      ["5d158edf-4450-4f36-a4b0-d604f8274ff9", "Phoenix Contact", "Phoenix Contact USA", 73],
+      ["57c2539e-509a-4f60-b7c1-1dfdb31540f1", "Pilipili", "Pilipili", 27],
+      ["51a2199d-8cec-4a21-9af3-c159706c219c", "Rutronik", "RUTRONIK Electronics Worldwide", 73],
+      ["99b56d7f-0617-4152-b3f4-afb0c6b0d286", "Smans", "Smans", 25],
+      ["da4c6cc0-9210-4a42-8df4-b7a00f6ef10a", "Vink BV", "Vink BV (België-Belgique)", 50],
+      ["30f90ee2-8b30-4185-9912-637a6c3f0006", "VIRO", "VIRO", 75],
+    ];
+    const listFor = (id: string, name: string) => getCompanyContacts(null, { companyName: name, id, ...empty })!;
+
+    it("files all 440 contacts under the right exhibitor, in Sl.No order, each with both icons", () => {
+      let total = 0;
+      for (const [id, crmName, sheetName, rows] of companies) {
+        const list = listFor(id, crmName);
+        expect(list, crmName).toHaveLength(rows);
+        expect(list.every((c) => c.company === sheetName)).toBe(true);
+        const slNos = list.map((c) => (c as Row).slNo!);
+        expect(slNos).toEqual([...slNos].sort((a, b) => a - b));
+        expect(new Set(slNos).size).toBe(rows);
+        expect(list.every((c) => c.mobile === null && c.email === null)).toBe(true);
+        expect(alwaysShowContactIcons(null, crmName, id)).toBe(true);
+        total += rows;
+      }
+      expect(total).toBe(440);
+    });
+
+    it("reads the shifted columns as what they hold and drops echoed cells", () => {
+      const kuk = listFor("dfbef6cf-b5ac-43a5-97ab-edd59f4f9319", "KUK Coils");
+      const andreas = kuk.find((c) => c.fullName === "Andreas Wild")! as Row & { country: string | null };
+      expect([andreas.country, andreas.city, andreas.seniority]).toEqual(["Switzerland", "Appenzell", "Head"]);
+      // "No emailNo mobile" in the stray column fills both statuses.
+      expect(kuk.find((c) => c.fullName === "Michael Grevinga")!).toMatchObject({ emailStatus: "No email", mobileStatus: "No mobile" });
+      // Both Hajal Ganbali rows are kept: different titles and cities.
+      expect(kuk.filter((c) => c.fullName === "Hajal Ganbali").map((c) => c.jobTitle)).toEqual(["Logistics Manager", "مساعد"]);
+      const greg = listFor("5d158edf-4450-4f36-a4b0-d604f8274ff9", "Phoenix Contact").find((c) => c.fullName === "Greg Dixson")! as Row;
+      expect([greg.city, greg.industry]).toEqual([null, null]);
+    });
+
+    it("leaves the same companies at other shows untouched", () => {
+      expect(getCompanyContacts("kukcoils.com", { companyName: "KUK Coils", id: "83993a41-0489-4f5e-96b1-c5660d53982c", ...empty })).toBeNull();
+      expect(getCompanyContacts(null, { companyName: "KUK Coils", id: "b9fdf2fe-2e1b-4e56-b673-f5f32e494232", ...empty })).toBeNull();
+      expect(getCompanyContacts(null, { companyName: "Rutronik Inc.", id: "d2ec4a25-bba1-40c5-af39-ca31f19d69e6", ...empty })).toBeNull();
+      expect(getCompanyContacts(null, { companyName: "Phoenix Contact", id: "2e1b04e1-93fa-485e-a60b-0bf87ced9b4e", ...empty })).toBeNull();
+      expect(getCompanyContacts("viro-group.com", { companyName: "VIRO Osnabrück GmbH", id: "9ec56477-0f10-4c2f-89c0-8771eaae0983", ...empty })).toBeNull();
+      expect(alwaysShowContactIcons(null, "KUK Coils", "b9fdf2fe-2e1b-4e56-b673-f5f32e494232")).toBe(false);
+    });
+  });
+
+  describe("Adhesion & Bonding Expo Tokyo 2026 — ADEKA (Adeka_Corporation_Contacts.xlsx)", () => {
+    const empty = { firstName: null, lastName: null, designation: null, email: null, phone: null, country: null, personLinkedInUrl: null, companyLinkedInUrl: null };
+    const adekaId = "96ff7466-75ee-4d19-b9b7-803f1985c45c";
+
+    it("shows all 44 contacts in Sl.No order with both icons, no invented email or mobile", () => {
+      const list = getCompanyContacts(null, { companyName: "ADEKA CORPORATION", id: adekaId, ...empty })!;
+      expect(list).toHaveLength(44);
+      expect(list.map((c) => (c as { slNo?: number }).slNo)).toEqual(Array.from({ length: 44 }, (_, i) => i + 1));
+      expect(list.every((c) => c.company === "Adeka Corporation" && c.email === null && c.mobile === null && c.personLinkedInUrl === null)).toBe(true);
+      expect(alwaysShowContactIcons(null, "ADEKA CORPORATION", adekaId)).toBe(true);
+      // Japanese text kept exactly, including the ideographic space.
+      expect(list.some((c) => c.fullName === "陽平 稲垣")).toBe(true);
+      expect(list.some((c) => c.jobTitle === "研究企画部　カーボンニュートラル技術開発グループ")).toBe(true);
+    });
+
+    it("leaves ADEKA records at other shows untouched", () => {
+      expect(getCompanyContacts("adeka.eu", { companyName: "ADEKA Europe GmbH", id: "fe7bc3af-8383-4374-a006-3d4972f8f79f", ...empty })).toBeNull();
+      expect(getCompanyContacts(null, { companyName: "ADEKA", id: "01f6df2a-b248-4047-b4a4-56ca6b69cbcb", ...empty })).toBeNull();
+      expect(getCompanyContacts(null, { companyName: "ADEKA CORPORATION", id: "some-other-id", ...empty })).toBeNull();
+      expect(alwaysShowContactIcons(null, "ADEKA CORPORATION", "some-other-id")).toBe(false);
+    });
+  });
+
   it("returns null for companies without an imported list", () => {
     expect(getCompanyContacts("example-no-list.com")).toBeNull();
     expect(getCompanyContacts(null)).toBeNull();

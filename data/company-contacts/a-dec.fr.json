@@ -1,0 +1,1006 @@
+{
+  "domain": "a-dec.fr",
+  "source": "contacts_added_to_excel.xlsx",
+  "contacts": [
+    {
+      "fullName": "Paul Mansur",
+      "company": "A-dec",
+      "jobTitle": "Configuration System Analyst",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jim Buckner",
+      "company": "A-dec",
+      "jobTitle": "Safety & Compliance Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Greg Watson",
+      "company": "A-dec",
+      "jobTitle": "Product Manager | Core Equipment and Specialty Markets",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Charlotte Main",
+      "company": "A-dec",
+      "jobTitle": "International Marketing Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nick Abruzzo",
+      "company": "A-dec",
+      "jobTitle": "Strategic Accounts Sales Manager, North America",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nikki Owen",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager at A-dec",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nichole Mclaughlin",
+      "company": "A-dec",
+      "jobTitle": "Director of Customer Marketing (Global)",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Allan Wright",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Pete Katzler",
+      "company": "A-dec",
+      "jobTitle": "Manufacturing Project Engineer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rabia Inaas",
+      "company": "A-dec",
+      "jobTitle": "Senior Regulatory Specialist",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Craig Carpenter",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Aaron Mangelsdorf",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Steve Saltz",
+      "company": "A-dec",
+      "jobTitle": "Manufacturing Project Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Greg Hjelmeland",
+      "company": "A-dec",
+      "jobTitle": "Supplier Quality Engineer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Peter Heidelberger",
+      "company": "A-dec",
+      "jobTitle": "Program Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jordan B.",
+      "company": "A-dec",
+      "jobTitle": "Head of",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Stan H.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sarah Bletscher",
+      "company": "A-dec",
+      "jobTitle": "Customer Service Supervisor",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jeff Haek",
+      "company": "A-dec",
+      "jobTitle": "Director, Manufacturing Engineering & Facilities",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nicole Caltabiano",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sarah Randall",
+      "company": "A-dec",
+      "jobTitle": "Customer and Market Research Analyst II",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Joan Fernandez",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Odra Randall",
+      "company": "A-dec",
+      "jobTitle": "Key Account Services and Contracts Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Doug B.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Scott Rumbaugh",
+      "company": "A-dec",
+      "jobTitle": "Program Manager II - Product Development",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dalila Molina",
+      "company": "A-dec",
+      "jobTitle": "HR Manager, Talent Acquisition",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jeremiah Davis",
+      "company": "A-dec",
+      "jobTitle": "OpEx Manufacturing Engineer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Josh Bigelow",
+      "company": "A-dec",
+      "jobTitle": "Manager, Post Sales Customer Service in U.S. and Canada",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jim W.",
+      "company": "A-dec",
+      "jobTitle": "Product",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Travis Morgan",
+      "company": "A-dec",
+      "jobTitle": "HR Business Partner - Manufacturing",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Elizabeth H.",
+      "company": "A-dec",
+      "jobTitle": "Human",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Scott Belz",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tucker W.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Stefano Mana",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kevin O.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Geneva Jacobs Dougal",
+      "company": "A-dec",
+      "jobTitle": "Employee Relations Specialist",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Megan L.",
+      "company": "A-dec",
+      "jobTitle": "Sr.",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Harminder Sidhu",
+      "company": "A-dec",
+      "jobTitle": "Marketing Manager UK & ROI",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Gene Climer",
+      "company": "A-dec",
+      "jobTitle": "EE/SQE at A-DEC",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Luke H.",
+      "company": "A-dec",
+      "jobTitle": "United States",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andrew B.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Canada",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Scott Parrish",
+      "company": "A-dec",
+      "jobTitle": "President",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Molly T.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Carly Fleming",
+      "company": "A-dec",
+      "jobTitle": "Customer Service Specialist",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nathan Dix",
+      "company": "A-dec",
+      "jobTitle": "Security Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Todd Marshall",
+      "company": "A-dec",
+      "jobTitle": "Sr. Financial Analyst",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tara Roldness",
+      "company": "A-dec",
+      "jobTitle": "Senior Human Resources Business Partner",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Scott Hunt",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Scott Williams",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager Victoria, Tasmania & New Zealand",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Australia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mark L.",
+      "company": "A-dec",
+      "jobTitle": "Manager of",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Erik Roberts",
+      "company": "A-dec",
+      "jobTitle": "Marketing Operations & Project Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tim M.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Erika Freundlich",
+      "company": "A-dec",
+      "jobTitle": "Sr Compensation Analyst",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Curtis R.",
+      "company": "A-dec",
+      "jobTitle": "United States",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Larry Martin",
+      "company": "A-dec",
+      "jobTitle": "Chief Growth Officer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Simon Baxter",
+      "company": "A-dec",
+      "jobTitle": "International Sales Director",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Josh Federspiel",
+      "company": "A-dec",
+      "jobTitle": "Senior Staff Engineer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Soheil Zarrin",
+      "company": "A-dec",
+      "jobTitle": "Head of Data & Analytics",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jajetta Dumdi",
+      "company": "A-dec",
+      "jobTitle": "Director, People & Culture",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Daniel Bet",
+      "company": "A-dec",
+      "jobTitle": "National Sales and Product Marketing Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Australia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Brandon Angelos",
+      "company": "A-dec",
+      "jobTitle": "Senior Talent Partner",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jon P.",
+      "company": "A-dec",
+      "jobTitle": "Purchasing",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Paul Riddel",
+      "company": "A-dec",
+      "jobTitle": "TERRITORY MANAGER NSW /ACT",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Australia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jeff Price",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Chris Galambos",
+      "company": "A-dec",
+      "jobTitle": "Buyer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sierra Durfee",
+      "company": "A-dec",
+      "jobTitle": "Digital Marketing Specialist",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dana Lair",
+      "company": "A-dec",
+      "jobTitle": "Sr. Product Development Manager - Innovation",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Curt Kemper",
+      "company": "A-dec",
+      "jobTitle": "Manufacturing Engineering Manager- Develop & Transform",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Shannon Gregson",
+      "company": "A-dec",
+      "jobTitle": "Territory Mgr.",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jonathan Lu",
+      "company": "A-dec",
+      "jobTitle": "Product Owner - Digital",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tom V.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tiffany T.",
+      "company": "A-dec",
+      "jobTitle": "Solutions",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Robert Salem",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Scott Bacewich",
+      "company": "A-dec",
+      "jobTitle": "Manager, PD PMO",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tim L.",
+      "company": "A-dec",
+      "jobTitle": "Chief",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "James Rosborough",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager - Queensland",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Australia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mike L.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Holly C.",
+      "company": "A-dec",
+      "jobTitle": "Human",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Marv Nelson",
+      "company": "A-dec",
+      "jobTitle": "Chief Executive Officer",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Leslie Stewart",
+      "company": "A-dec",
+      "jobTitle": "Production Planner II",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Heath S.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jim D.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Wendy Taylor",
+      "company": "A-dec",
+      "jobTitle": "Innovation Commercialization Lead",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tony Rittenberry",
+      "company": "A-dec",
+      "jobTitle": "South Central Regional Sales Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ed Farah",
+      "company": "A-dec",
+      "jobTitle": "Director of Finance",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ryan Beckham",
+      "company": "A-dec",
+      "jobTitle": "UI/UX Designer, Sr",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jacob Keiner",
+      "company": "A-dec",
+      "jobTitle": "Principal Financial Analyst",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tony Groen",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Christian Findeisen",
+      "company": "A-dec",
+      "jobTitle": "REGIONAL MANAGER EUROPE",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Germany",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Allison M. Fox",
+      "company": "A-dec",
+      "jobTitle": "Controller",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jane W.",
+      "company": "A-dec",
+      "jobTitle": "Senior",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Simon Taggart",
+      "company": "A-dec",
+      "jobTitle": "Marketing Manager",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Australia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Quentin F.",
+      "company": "A-dec",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ryan Carl",
+      "company": "A-dec",
+      "jobTitle": "Director of Sales, North America",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tim W.",
+      "company": "A-dec",
+      "jobTitle": "Machinist",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Joseph Gillis",
+      "company": "A-dec",
+      "jobTitle": "Product Owner Core Equipment",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "David Sammut",
+      "company": "A-dec",
+      "jobTitle": "Territory Manager at A-dec Inc.",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "Canada",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "B. S.",
+      "company": "A-dec",
+      "jobTitle": "Supplier",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Greg Knips",
+      "company": "A-dec",
+      "jobTitle": "Director Of Information Technology",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anna Thames",
+      "company": "A-dec",
+      "jobTitle": "Senior Vice President of Manufacturing",
+      "email": null,
+      "mobile": "0148133738",
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

@@ -22,7 +22,8 @@
     "exhibitors:to-companies": "node scripts/exhibitors/import-to-companies.mjs",
     "exhibitors:industries": "node scripts/exhibitors/classify-industries.mjs",
     "exhibitors:claude-industries": "node scripts/exhibitors/claude-industries.mjs",
-    "exhibitors:find-websites": "node scripts/exhibitors/find-websites.mjs"
+    "exhibitors:find-websites": "node scripts/exhibitors/find-websites.mjs",
+    "contacts:discover": "node scripts/contact-discovery/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -40,7 +41,7 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-toast": "^1.2.15",
     "@radix-ui/react-tooltip": "^1.2.8",
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.120.0",
     "aws-jwt-verify": "^5.1.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

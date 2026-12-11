@@ -1,0 +1,40 @@
+{
+  "domain": "group-ssl-europe-aeb",
+  "source": "Prospeo_Company_Contacts_Ready.xlsx — Advanced Engineering Belgium, Ghent 2027 (advanced-engineering-belgium-ghent-2027-05-26) — Group SSL Europe (EventExhibitor 8762c071-6d7d-4125-ac47-23ff20934119)",
+  "contacts": [
+    {
+      "slNo": 377,
+      "fullName": "Davy Haenen",
+      "company": "Group SSL Europe",
+      "jobTitle": "Business Development Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Belgium",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null,
+      "emailStatus": "Reveal email",
+      "mobileStatus": "Reveal mobile",
+      "city": "Linter",
+      "companySize": 2,
+      "industry": "Appliances, Electrical, and Electronics Manufacturing",
+      "seniority": "Manager"
+    },
+    {
+      "slNo": 378,
+      "fullName": "Ssl Group",
+      "company": "Group SSL Europe",
+      "jobTitle": "Assistant",
+      "email": null,
+      "mobile": null,
+      "country": "India",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null,
+      "emailStatus": "No email",
+      "mobileStatus": "No mobile",
+      "city": "Jaipur",
+      "companySize": 2,
+      "industry": "Appliances, Electrical, and Electronics Manufacturing",
+      "seniority": "Entry"
+    }
+  ]
+}

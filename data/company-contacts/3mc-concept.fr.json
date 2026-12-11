@@ -1,0 +1,56 @@
+{
+  "domain": "3mc-concept.fr",
+  "source": "contacts_added_to_excel.xlsx",
+  "contacts": [
+    {
+      "fullName": "Fabien Sigismond",
+      "company": "3MC Concept",
+      "jobTitle": "Cadre commercial",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Michel Chataigner",
+      "company": "3MC Concept",
+      "jobTitle": "Founder & Owner",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Christophe Desmurs",
+      "company": "3MC Concept",
+      "jobTitle": "Technico-commercial",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ivan Jacquin",
+      "company": "3MC Concept",
+      "jobTitle": "Responsable commercial",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Olivier Canot",
+      "company": "3MC Concept",
+      "jobTitle": "Technicien commercial",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

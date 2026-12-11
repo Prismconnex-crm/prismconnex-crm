@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getSessionPayload } from "@/lib/auth/session";
 import { alwaysShowContactIcons, getCompanyContacts, type CompanyContact } from "@/lib/companies/company-contacts";
 import { prospeoTargetFor } from "@/lib/prospeo/pilot";
-import { listProspeoContacts } from "@/lib/prospeo/service";
+import { listStoredExhibitorContacts } from "@/lib/contact-discovery/people-store";
 import { findShowEventsBySlug } from "@/lib/find-shows/catalog";
 
 export const dynamic = "force-dynamic";
@@ -143,21 +143,11 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       }
     }
 
-    // Imported Prospeo people (pilot exhibitors only; other exhibitors skip the query).
-    const prospeoContacts: CompanyContact[] = prospeoTargetFor(exhibitor.id)
-      ? (await listProspeoContacts(exhibitor.id)).map((row) => ({
-          fullName: row.fullName ?? "",
-          company: row.companyName,
-          jobTitle: row.jobTitle,
-          email: row.email,
-          mobile: row.mobile,
-          country: row.country,
-          personLinkedInUrl: row.personLinkedInUrl,
-          companyLinkedInUrl: row.companyLinkedInUrl,
-          emailStatus: row.emailStatus,
-          mobileStatus: row.mobileStatus,
-        }))
-      : [];
+    // People stored in the ExhibitorContact table for this exhibitor — every
+    // source (Prospeo pilot imports, free public-web discovery, …), every
+    // exhibitor. getCompanyContacts merges them with the contact file and the
+    // directory contact, so one person is never listed twice.
+    const storedContacts: CompanyContact[] = await listStoredExhibitorContacts(exhibitor.id);
 
     return NextResponse.json({
       event: eventSummary(exhibitor.eventSlug, exhibitor.sourceDirectoryUrl),
@@ -189,11 +179,11 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       },
       // Imported contact list for this company (People table), or null when
       // none was imported — the profile then shows the directory contact card.
-      contacts: getCompanyContacts(domain, exhibitor, prospeoContacts),
+      contacts: getCompanyContacts(domain, exhibitor, storedContacts),
       // Prospeo pilot: the People tab offers "Fetch from Prospeo" only here.
       prospeoEnabled: !!prospeoTargetFor(exhibitor.id),
       // Show LinkedIn + paper-plane on every row, inert where no URL exists.
-      contactIconsAlways: alwaysShowContactIcons(domain, exhibitor.companyName),
+      contactIconsAlways: alwaysShowContactIcons(domain, exhibitor.companyName, exhibitor.id),
       company,
       matchedBy: company ? (domain && company.domain?.toLowerCase() === domain ? "domain" : "name") : null,
     });

@@ -1,0 +1,46 @@
+{
+  "domain": "1821manmade",
+  "source": "contacts_all_companies.xlsx",
+  "contacts": [
+    {
+      "fullName": "Aston L.",
+      "company": "18.21 Man Made",
+      "jobTitle": "President",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Joycelynn G.",
+      "company": "18.21 Man Made",
+      "jobTitle": "Assistant",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Arif Budiman",
+      "company": "18.21 Man Made",
+      "jobTitle": "educter",
+      "email": null,
+      "mobile": null,
+      "country": "Indonesia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Abubakar Sadiq Abubakar",
+      "company": "18.21 Man Made",
+      "jobTitle": "Professional Driver",
+      "email": null,
+      "mobile": null,
+      "country": "Nigeria",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

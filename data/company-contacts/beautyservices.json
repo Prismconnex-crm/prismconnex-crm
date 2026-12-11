@@ -1,0 +1,166 @@
+{
+  "domain": "beautyservices",
+  "source": "contacts_all_companies.xlsx",
+  "contacts": [
+    {
+      "fullName": "Katerin R.",
+      "company": "Beauty Services",
+      "jobTitle": null,
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nina Kaadze",
+      "company": "Beauty Services",
+      "jobTitle": "Cosmetologist",
+      "email": null,
+      "mobile": null,
+      "country": "Greece",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Maria M.",
+      "company": "Beauty Services",
+      "jobTitle": null,
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rosanna Andressa Teixeira Santos",
+      "company": "Beauty Services",
+      "jobTitle": "Analista de Recursos Humanos Pleno",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Monica Salina De Melo",
+      "company": "Beauty Services",
+      "jobTitle": "Coordenadora Compras",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Beauty Industry C.",
+      "company": "Beauty Services",
+      "jobTitle": "freelance",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Shirley Souza",
+      "company": "Beauty Services",
+      "jobTitle": "Coordenador de serviços financeiros",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Renato Da Silva Neves",
+      "company": "Beauty Services",
+      "jobTitle": "Analista de Sistemas Pleno",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Caroline Foster",
+      "company": "Beauty Services",
+      "jobTitle": "Self Employed",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rita De Cássia Lettieri",
+      "company": "Beauty Services",
+      "jobTitle": "Executive Assistant",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Vaiva Bartauske",
+      "company": "Beauty Services",
+      "jobTitle": "own business",
+      "email": null,
+      "mobile": null,
+      "country": "Lithuania",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Δαναη Iiiiii",
+      "company": "Beauty Services",
+      "jobTitle": "Aesthetician",
+      "email": null,
+      "mobile": null,
+      "country": "Greece",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Bogdana Floca",
+      "company": "Beauty Services",
+      "jobTitle": "Hairstylist",
+      "email": null,
+      "mobile": null,
+      "country": "Romania",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nissa Ayoub",
+      "company": "Beauty Services",
+      "jobTitle": "Beauty Services",
+      "email": null,
+      "mobile": null,
+      "country": "Lebanon",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Safri Sahlan",
+      "company": "Beauty Services",
+      "jobTitle": "Administrator",
+      "email": null,
+      "mobile": null,
+      "country": "Indonesia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Polina Ganiieva",
+      "company": "Beauty Services",
+      "jobTitle": "Beauty Worker",
+      "email": null,
+      "mobile": null,
+      "country": "Ukraine",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

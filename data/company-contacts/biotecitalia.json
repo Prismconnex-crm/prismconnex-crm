@@ -1,0 +1,586 @@
+{
+  "domain": "biotecitalia",
+  "source": "contacts_all_companies.xlsx",
+  "contacts": [
+    {
+      "fullName": "Pamela Fontanesi",
+      "company": "Biotec Italia",
+      "jobTitle": "Export Medical Product Expert, B2B sales and Clinical trainer",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Federica Zonta",
+      "company": "Biotec Italia",
+      "jobTitle": "Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Carlo Marotta",
+      "company": "Biotec Italia",
+      "jobTitle": "Co-direttore generale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Diego De Vito",
+      "company": "Biotec Italia",
+      "jobTitle": "Global Head of Marketing",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Riccardo Palmisano",
+      "company": "Biotec Italia",
+      "jobTitle": "Chairman of the Board",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Luca Bortoletto",
+      "company": "Biotec Italia",
+      "jobTitle": "Export Area Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mirko Esatti",
+      "company": "Biotec Italia",
+      "jobTitle": "Export Area Manager at Biotec Italia International",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nicola Losacco",
+      "company": "Biotec Italia",
+      "jobTitle": "BME Product Specialist Medical Division",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alberto Urbani",
+      "company": "Biotec Italia",
+      "jobTitle": "3D - Graphic Designer",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Franco Veneziale",
+      "company": "Biotec Italia",
+      "jobTitle": "R&D Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Bhavesh Dhamecha",
+      "company": "Biotec Italia",
+      "jobTitle": "Managing Director Biotec Italia UK",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alberto Azzolin",
+      "company": "Biotec Italia",
+      "jobTitle": "Sales Product Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Vittorio Puntoni",
+      "company": "Biotec Italia",
+      "jobTitle": "Product Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Antonella Polignano",
+      "company": "Biotec Italia",
+      "jobTitle": "Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Paola Lunardon",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile amministrativo e del personale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Carlotta Fanton",
+      "company": "Biotec Italia",
+      "jobTitle": "Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tatiana Speianu",
+      "company": "Biotec Italia",
+      "jobTitle": "impiegata commerciale back office",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sonia Montagna",
+      "company": "Biotec Italia",
+      "jobTitle": "Beauty Consultant",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Marco Trevisan",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile di Magazzino",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lidia Piotrowska",
+      "company": "Biotec Italia",
+      "jobTitle": "Menedżer ds. marketingu",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Liliana Montecalvo",
+      "company": "Biotec Italia",
+      "jobTitle": "Agente di commercio",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Francesco Saldutto",
+      "company": "Biotec Italia",
+      "jobTitle": "Social media manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Liliana Montecalvo",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile Vendite Toscana",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ivan Sanavia",
+      "company": "Biotec Italia",
+      "jobTitle": "Sales product specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Giovanni Vitacchio",
+      "company": "Biotec Italia",
+      "jobTitle": "Assistenza tecnica Italia",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Massimo Facco",
+      "company": "Biotec Italia",
+      "jobTitle": "Produzione e Collaudo",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Chris La Rocca",
+      "company": "Biotec Italia",
+      "jobTitle": "Specialista di prodotto",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Calogero Schembri",
+      "company": "Biotec Italia",
+      "jobTitle": "Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Graziano Verdolini",
+      "company": "Biotec Italia",
+      "jobTitle": "Resonsabile Commerciale regione Marche-Abruzzo",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Raffaella Borsato",
+      "company": "Biotec Italia",
+      "jobTitle": "Resp. Finanziario",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Filippo Tonello",
+      "company": "Biotec Italia",
+      "jobTitle": "Progettista hardware",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Fabio Petrone",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile commerciale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andrea Stropparo",
+      "company": "Biotec Italia",
+      "jobTitle": "Designer grafico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "John Bascietto",
+      "company": "Biotec Italia",
+      "jobTitle": "Technician",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Giulio Girardello",
+      "company": "Biotec Italia",
+      "jobTitle": "perito telecomunicazioni",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Matteo Preto",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile gestione qualità",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Erica Carturan",
+      "company": "Biotec Italia",
+      "jobTitle": "Formazione del Personale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Liliana Montecalvo",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile commerciale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Federica Chiesi",
+      "company": "Biotec Italia",
+      "jobTitle": "Responsabile Commerciale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anna Spagnolo",
+      "company": "Biotec Italia",
+      "jobTitle": "IMPIEGATA COMMERCIALE BACK OFFICE",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Salvetti Rosanna",
+      "company": "Biotec Italia",
+      "jobTitle": "consulente",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Suady Avdiu",
+      "company": "Biotec Italia",
+      "jobTitle": "Tecnico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Giulio Marchesini",
+      "company": "Biotec Italia",
+      "jobTitle": "Software Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Elia Patrizio Sanson",
+      "company": "Biotec Italia",
+      "jobTitle": "Warehouse Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Stavrou Gregoris",
+      "company": "Biotec Italia",
+      "jobTitle": "Clinical Educator",
+      "email": null,
+      "mobile": null,
+      "country": "Cyprus",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Manuel Colpo",
+      "company": "Biotec Italia",
+      "jobTitle": "Tecnico assistenza",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anna Toffano",
+      "company": "Biotec Italia",
+      "jobTitle": "Estetista",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Maurizio Frassetto",
+      "company": "Biotec Italia",
+      "jobTitle": "perito elettronico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sara Dal Zotto",
+      "company": "Biotec Italia",
+      "jobTitle": "Graphic Designer",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kehin Degli Esposti",
+      "company": "Biotec Italia",
+      "jobTitle": "modella",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cristiano Casali",
+      "company": "Biotec Italia",
+      "jobTitle": "Progettista meccanico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ramy Rashid",
+      "company": "Biotec Italia",
+      "jobTitle": "Vice President",
+      "email": null,
+      "mobile": null,
+      "country": "United Arab Emirates",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Roberto Guadagnin",
+      "company": "Biotec Italia",
+      "jobTitle": "Tecnico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Claudinei Zuccolotto",
+      "company": "Biotec Italia",
+      "jobTitle": "Electronic Technician",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "António Rodrigues",
+      "company": "Biotec Italia",
+      "jobTitle": "Engenheiro",
+      "email": null,
+      "mobile": null,
+      "country": "Portugal",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Eleonora Costa",
+      "company": "Biotec Italia",
+      "jobTitle": "Estetista",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sheyda Mavisat",
+      "company": "Biotec Italia",
+      "jobTitle": "Medical Device Engineer | Product Development & Regulatory Compliance",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jessica Bruttomesso",
+      "company": "Biotec Italia",
+      "jobTitle": "Product specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

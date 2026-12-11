@@ -1,0 +1,1006 @@
+{
+  "domain": "3shape.com",
+  "source": "contacts_added_to_excel.xlsx",
+  "contacts": [
+    {
+      "fullName": "Morten Jensen",
+      "company": "3Shape",
+      "jobTitle": "Product Manager | TRIOS & Scanners",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Filip Bojanowski",
+      "company": "3Shape",
+      "jobTitle": "Software Development Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tracey Marsh",
+      "company": "3Shape",
+      "jobTitle": "Product Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jesper Christensen",
+      "company": "3Shape",
+      "jobTitle": "Principal Data Scientist",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Francisco Ruiz Fernández",
+      "company": "3Shape",
+      "jobTitle": "Business Development & Strategy Mgr.",
+      "email": null,
+      "mobile": null,
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anna Frisenfeldt Horn",
+      "company": "3Shape",
+      "jobTitle": "Head of Academy and Clinical Consultancy, 3Shape",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alex Desimone",
+      "company": "3Shape",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Justin Souyias",
+      "company": "3Shape",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Silvia Stone",
+      "company": "3Shape",
+      "jobTitle": "Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Radu-Florin Serbanescu",
+      "company": "3Shape",
+      "jobTitle": "Senior Scanner Developer, Mechanics",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ana Laudado",
+      "company": "3Shape",
+      "jobTitle": "Senior Product Designer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Gysella Pineda Quintero",
+      "company": "3Shape",
+      "jobTitle": "Project Manager 🌎",
+      "email": null,
+      "mobile": null,
+      "country": "Colombia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Laura Westergaard Jensen",
+      "company": "3Shape",
+      "jobTitle": "Product Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alena Krisanda",
+      "company": "3Shape",
+      "jobTitle": "Senior Global Events & Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Luis Molina",
+      "company": "3Shape",
+      "jobTitle": "Country Manager Spain & Portugal",
+      "email": null,
+      "mobile": null,
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tarik Hadzibegovic",
+      "company": "3Shape",
+      "jobTitle": "Director, Head of Lab Key Accounts, REU",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ryan Cardoni",
+      "company": "3Shape",
+      "jobTitle": "Senior Customer Success Manager Strategic Accounts- North America",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kristian Grønland Woller",
+      "company": "3Shape",
+      "jobTitle": "Senior Patent Attorney | European Patent Attorney",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Joachim Lindkvist",
+      "company": "3Shape",
+      "jobTitle": "Head of Business Development",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ihor P.",
+      "company": "3Shape",
+      "jobTitle": "Technical",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nina Pytter Laursen",
+      "company": "3Shape",
+      "jobTitle": "Team Lead & Principal UX Designer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Boris Ladehoff Levin",
+      "company": "3Shape",
+      "jobTitle": "Head of Transformation (CRM)",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lorcan Walsh",
+      "company": "3Shape",
+      "jobTitle": "Snr Marketing Automation specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Emily Cathrine Durie Hansen",
+      "company": "3Shape",
+      "jobTitle": "Head of Global Customer Care Projects",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Vasudha Vijayvergiya",
+      "company": "3Shape",
+      "jobTitle": "Country Manager",
+      "email": null,
+      "mobile": null,
+      "country": null,
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Elias N. V. Poulsen",
+      "company": "3Shape",
+      "jobTitle": "Brand Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Shannon Foscue",
+      "company": "3Shape",
+      "jobTitle": "Director",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Michael Horne Hansen",
+      "company": "3Shape",
+      "jobTitle": "Senior Category Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sofie Svendsen",
+      "company": "3Shape",
+      "jobTitle": "Digital Project Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Justin Lee",
+      "company": "3Shape",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julia Von Riegen",
+      "company": "3Shape",
+      "jobTitle": "Senior Commercial Product Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cigdem Sume",
+      "company": "3Shape",
+      "jobTitle": "Marketing Coordinator - Turkey",
+      "email": null,
+      "mobile": null,
+      "country": "Turkey",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Stefan Nahstoll",
+      "company": "3Shape",
+      "jobTitle": "Discovery Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Gustav Klenz Larsen",
+      "company": "3Shape",
+      "jobTitle": "Supply Chain Resilience Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Michael Rodas Lorenzen",
+      "company": "3Shape",
+      "jobTitle": "Principal Patent Attorney and People Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Juan Sebastián Caro Rodríguez",
+      "company": "3Shape",
+      "jobTitle": "Sales Manager South America",
+      "email": null,
+      "mobile": null,
+      "country": "Colombia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Raymond Barmore",
+      "company": "3Shape",
+      "jobTitle": "National Account Manager, Strategic Accounts",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "François Patou",
+      "company": "3Shape",
+      "jobTitle": "Senior Project Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andrea Marcuzzo",
+      "company": "3Shape",
+      "jobTitle": "Senior Commercial Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Martin Sandau",
+      "company": "3Shape",
+      "jobTitle": "Director, Head of Audio R&D",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Elena Stefanac",
+      "company": "3Shape",
+      "jobTitle": "Sr. UX Designer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lukas Jacob",
+      "company": "3Shape",
+      "jobTitle": "Key Account Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Germany",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Renea Olsen",
+      "company": "3Shape",
+      "jobTitle": "Senior Post-Market Surveillance Manager, Scientific Affairs",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Gustav Ek",
+      "company": "3Shape",
+      "jobTitle": "Technical Impact Specialist & Group Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Sweden",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Neelam Anthwal",
+      "company": "3Shape",
+      "jobTitle": "Senior Test Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lasse Skovgaard Jensen",
+      "company": "3Shape",
+      "jobTitle": "Discovery Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Taras Zykov Gordiyuk",
+      "company": "3Shape",
+      "jobTitle": "Software Developer - Machine Learning",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dana S.",
+      "company": "3Shape",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Simon Fischer",
+      "company": "3Shape",
+      "jobTitle": "Senior Director, R&D",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Davide Pancotti",
+      "company": "3Shape",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julius Sterobo",
+      "company": "3Shape",
+      "jobTitle": "Principal, Strategy & Transformation",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anders Vesterborg Larsen",
+      "company": "3Shape",
+      "jobTitle": "Senior Product Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sherri Weatherby",
+      "company": "3Shape",
+      "jobTitle": "Eastern Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Łukasz Damuć",
+      "company": "3Shape",
+      "jobTitle": "General Manager Audio",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lee Mciver",
+      "company": "3Shape",
+      "jobTitle": "Director - 3Shape UK Ltd",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Morten Falk Reventlow",
+      "company": "3Shape",
+      "jobTitle": "Director of R&D, Hardware Engineering",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nanna Wang",
+      "company": "3Shape",
+      "jobTitle": "Senior Marketing Automation Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mathias Bjerre Tarp",
+      "company": "3Shape",
+      "jobTitle": "Senior Product Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Brian S.",
+      "company": "3Shape",
+      "jobTitle": "Senior",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "André Glasius Tischer",
+      "company": "3Shape",
+      "jobTitle": "Chief Software Architect",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tobiasz Jachimowicz",
+      "company": "3Shape",
+      "jobTitle": "PC Configuration Lead",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kayleigh Bezzant",
+      "company": "3Shape",
+      "jobTitle": "Lab & strategic partnership manager (UKI)",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Martin Rubæk Jensen",
+      "company": "3Shape",
+      "jobTitle": "Senior Marketing Automation Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sarah Sophia Ifaoui",
+      "company": "3Shape",
+      "jobTitle": "Product Director | 3Shape Unite",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Joseph K.",
+      "company": "3Shape",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Emilie Cheng",
+      "company": "3Shape",
+      "jobTitle": "Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anja Schmidt",
+      "company": "3Shape",
+      "jobTitle": "Senior Data Analyst",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Claudiu Negroiu",
+      "company": "3Shape",
+      "jobTitle": "IT Project Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Annemarie Jak",
+      "company": "3Shape",
+      "jobTitle": "Marketing & Sales Coordinator",
+      "email": null,
+      "mobile": null,
+      "country": "Netherlands",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mathias Christensen",
+      "company": "3Shape",
+      "jobTitle": "Special Projects Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ole Kjær Mansfeldt",
+      "company": "3Shape",
+      "jobTitle": "Principal, Customer Insights",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kasper Lee Hartmann",
+      "company": "3Shape",
+      "jobTitle": "Principal UX Designer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Antje Marquardsen",
+      "company": "3Shape",
+      "jobTitle": "Senior Director, Global Regulatory Affairs at 3Shape",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Thomas H. Nielsen",
+      "company": "3Shape",
+      "jobTitle": "Program Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anaïs Auriau",
+      "company": "3Shape",
+      "jobTitle": "Senior Commercial Product Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Aleksandra Mitura",
+      "company": "3Shape",
+      "jobTitle": "Manager of TA, Employee Experience & Business Partner",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Thomas Kirkbak",
+      "company": "3Shape",
+      "jobTitle": "Director, Litigation & Compliance",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Thy W.",
+      "company": "3Shape",
+      "jobTitle": "Inside",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Arkadiusz Denes",
+      "company": "3Shape",
+      "jobTitle": "Scrum Master",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sarah E.",
+      "company": "3Shape",
+      "jobTitle": "Regional",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lars Jepsen",
+      "company": "3Shape",
+      "jobTitle": "Procurement Director",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "David H.",
+      "company": "3Shape",
+      "jobTitle": "Territory",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Laura Montesdeoca Fenoy",
+      "company": "3Shape",
+      "jobTitle": "Software Developer, Machine Learning",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mikkel Salling",
+      "company": "3Shape",
+      "jobTitle": "Senior Quality Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dorthe Wacherhausen",
+      "company": "3Shape",
+      "jobTitle": "Senior Project Manager – Brand & Creative (Temporary) at 3Shape",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anders Larsen",
+      "company": "3Shape",
+      "jobTitle": "Mechanics Development Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Michał Sztramski",
+      "company": "3Shape",
+      "jobTitle": "Senior Project Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mike Simpson",
+      "company": "3Shape",
+      "jobTitle": "Senior Regulatory Affairs Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Robert Władkowski",
+      "company": "3Shape",
+      "jobTitle": "Head of Operational Purchasing & Production Planning",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cole Bishop",
+      "company": "3Shape",
+      "jobTitle": "Global Head of Operations and Design Quality",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Boris Pakalnis",
+      "company": "3Shape",
+      "jobTitle": "Senior Finance Business Partner",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kasper Brehmer",
+      "company": "3Shape",
+      "jobTitle": "Director, Consumer Engagement",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Radosław Chrul",
+      "company": "3Shape",
+      "jobTitle": "Tactical Buyer",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kasper Strunge Lauridsen",
+      "company": "3Shape",
+      "jobTitle": "Commercial Graduate | Strategy & Transformation",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kjeld Lau Petersen",
+      "company": "3Shape",
+      "jobTitle": "Software Development Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Afza Ghaffar",
+      "company": "3Shape",
+      "jobTitle": "Senior Associate Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ellen Marie Andersen",
+      "company": "3Shape",
+      "jobTitle": "People Partner",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Michal Kosiedowski",
+      "company": "3Shape",
+      "jobTitle": "Global IT Director",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nadia Faraj",
+      "company": "3Shape",
+      "jobTitle": "Senior Marketing Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Bartosz Pabisiak",
+      "company": "3Shape",
+      "jobTitle": "Supplier Quality Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}
