@@ -131,15 +131,15 @@ export function buildActionHandlers(ctx: Ctx): ActionHandlers {
       if (!ownerId) return { status: 'skipped', message: 'No sales rep is available to assign' };
       if (ownerId === lead.ownerId) return { status: 'skipped', message: 'Lead already has this owner' };
       await viaLeadService(() => leads().update(lead.id, { ownerId }));
-      return { status: 'succeeded', message: 'Lead assigned' };
+      return { status: 'succeeded', message: 'Lead assigned', leadPatch: { ownerId } };
     },
 
     async change_status(node, { lead, simulate }) {
       const { status } = (node as Of<'change_status'>).config;
-      if (simulate) return would(`change status from ${lead.status} to ${status}`);
+      if (simulate) return { ...would(`change status from ${lead.status} to ${status}`), leadPatch: { status } };
       if (lead.status === status) return { status: 'skipped', message: `Lead is already ${status}` };
       await viaLeadService(() => leads().update(lead.id, { status }));
-      return { status: 'succeeded', message: `Status changed to ${status}` };
+      return { status: 'succeeded', message: `Status changed to ${status}`, leadPatch: { status } };
     },
 
     async update_lead(node, { lead, simulate }) {
@@ -156,10 +156,10 @@ export function buildActionHandlers(ctx: Ctx): ActionHandlers {
       const now = new Date();
       const raw = config.rules.reduce((sum, r) => sum + (evaluateConditions(r.conditions, lead, now) ? r.points : 0), config.base);
       const score = Math.max(0, Math.min(100, raw));
-      if (simulate) return would(`set the lead score to ${score} (now ${lead.score})`);
+      if (simulate) return { ...would(`set the lead score to ${score} (now ${lead.score})`), leadPatch: { score } };
       if (score === lead.score) return { status: 'skipped', message: `Score unchanged at ${score}` };
       await viaLeadService(() => leads().update(lead.id, { score }));
-      return { status: 'succeeded', message: `Score set to ${score}`, detail: { previous: lead.score, score } };
+      return { status: 'succeeded', message: `Score set to ${score}`, detail: { previous: lead.score, score }, leadPatch: { score } };
     },
 
     async create_deal(node, { lead, simulate }) {

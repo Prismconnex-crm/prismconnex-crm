@@ -178,7 +178,7 @@ export type AutomationExecutionDTO = {
   id: string; workspaceId: string; ruleId: string; ruleName?: string; version: number; eventKey: string; leadId: string;
   payload: { trigger: TriggerType; lead: EngineLead; previous?: AutomationEvent['previous'] };
   status: ExecutionStatus; cursor: string | null; resumeAt: string | null; attempts: number; retryable: boolean;
-  depth: number; causedBy: AutomationEvent['causedBy'] | null; error: string | null;
+  depth: number; causedBy: AutomationEvent['causedBy'] | null; error: string | null; approvals?: unknown;
   leaseUntil: string | null; createdAt: string; updatedAt: string;
 };
 export type ExecutionLogDTO = {

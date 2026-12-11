@@ -309,7 +309,7 @@ export class AutomationRepository {
     });
     if (!lead) return null;
     const { owner, ...rest } = lead;
-    return json({ ...rest, country: null, ownerName: owner?.name ?? owner?.email ?? null }) as EngineLead;
+    return json({ ...rest, country: null, ownerName: owner?.name ?? owner?.email ?? null }) as unknown as EngineLead;
   }
 
   static async leadsForSchedule(workspaceId: string, limit = 500): Promise<string[]> {

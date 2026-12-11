@@ -2,7 +2,8 @@ import { isActionType, isTriggerType, type ActionType, type AutomationGraph, typ
 import { evaluateConditions } from '@/lib/automation/conditions';
 import { nextNodeId } from '@/lib/automation/graph';
 
-export type ActionResult = { status: 'succeeded' | 'skipped'; message: string; detail?: unknown };
+/** `leadPatch` keeps later conditions in the same run in step with what an action changed. */
+export type ActionResult = { status: 'succeeded' | 'skipped'; message: string; detail?: unknown; leadPatch?: Partial<EngineLead> };
 export type ActionContext = { lead: EngineLead; executionId: string; simulate: boolean };
 export type ActionHandler = (node: AutomationNode, ctx: ActionContext) => Promise<ActionResult>;
 export type ActionHandlers = { [K in ActionType]?: ActionHandler };
@@ -39,7 +40,8 @@ function needsApproval(node: AutomationNode) {
 }
 
 export async function runGraph(input: RunInput): Promise<RunOutcome> {
-  const { graph, lead, now, simulate } = input;
+  const { graph, now, simulate } = input;
+  let lead = input.lead;
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const steps: StepRecord[] = [];
   let cursor: string | null = input.startAt;
@@ -90,6 +92,7 @@ export async function runGraph(input: RunInput): Promise<RunOutcome> {
     try {
       const result = await handler(node, { lead, executionId: input.executionId, simulate });
       steps.push({ nodeId: node.id, nodeType: node.type, status: result.status, message: result.message, detail: result.detail });
+      if (result.leadPatch) lead = { ...lead, ...result.leadPatch };
     } catch (error) {
       const known = error instanceof ActionError;
       const message = known ? error.message : 'Step failed unexpectedly';

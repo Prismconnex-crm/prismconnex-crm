@@ -27,7 +27,7 @@ const graph: AutomationGraph = {
 };
 
 const ok = () => vi.fn(async () => ({ status: 'succeeded' as const, message: 'done' }));
-function handlers(): Required<Pick<ActionHandlers, 'notify' | 'create_task' | 'change_status' | 'send_email'>> {
+function handlers() {
   return { notify: ok(), create_task: ok(), change_status: ok(), send_email: ok() };
 }
 const base = (h: ActionHandlers, over: Partial<Parameters<typeof runGraph>[0]> = {}) => runGraph({
@@ -124,5 +124,24 @@ describe('runGraph', () => {
     expect(out.status).toBe('waiting');
     const out2 = await base({}, { startAt: 'task' });
     expect(out2).toMatchObject({ status: 'failed', retryable: false, cursor: 'task' });
+  });
+  it('a leadPatch from an action is visible to a later condition', async () => {
+    const g: AutomationGraph = {
+      nodes: [
+        n({ id: 't', type: 'lead.created' }),
+        n({ id: 's', type: 'score_lead', config: { base: 0, rules: [] } }),
+        n({ id: 'c', type: 'condition', config: { combinator: 'and', rules: [{ field: 'score', operator: 'gte', value: 80 }] } }),
+        n({ id: 'hot', type: 'notify', config: { recipient: 'owner', title: 'Hot' } }),
+        n({ id: 'cold', type: 'change_status', config: { status: 'NURTURING' } }),
+      ],
+      edges: [
+        { id: '1', source: 't', target: 's' }, { id: '2', source: 's', target: 'c' },
+        { id: '3', source: 'c', target: 'hot', branch: 'yes' }, { id: '4', source: 'c', target: 'cold', branch: 'no' },
+      ],
+    };
+    const h = { ...handlers(), score_lead: vi.fn(async () => ({ status: 'succeeded' as const, message: 'scored', leadPatch: { score: 90 } })) };
+    await base(h, { graph: g, lead: engineLead({ score: 10 }) });
+    expect(h.notify).toHaveBeenCalledOnce();
+    expect(h.change_status).not.toHaveBeenCalled();
   });
 });

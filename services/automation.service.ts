@@ -93,7 +93,7 @@ export class AutomationService {
     const parsed = RuleInputSchema.safeParse({ name: rule.name, graph: rule.graph, reentry: rule.reentry });
     if (!parsed.success) throw new BadRequestError('Some steps are not fully configured. Open each highlighted step and complete it.');
     const { valid, errors } = validateGraph(rule.graph);
-    if (!valid) throw new BadRequestError(`Fix the workflow before activating: ${[...new Set(errors.map((e) => e.message))].join('; ')}`);
+    if (!valid) throw new BadRequestError(`Fix the workflow before activating: ${Array.from(new Set(errors.map((e) => e.message))).join('; ')}`);
     const version = await Repo.publish(tenant.workspaceId, id, tenant.userId, expectedRevision);
     await this.scheduleNext(tenant.workspaceId, id, rule.graph, version);
     return load(tenant, id);
