@@ -2,19 +2,24 @@
 
 import { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
-import { KIND_STYLES, PALETTE, kindOf } from '@/lib/automation/canvas';
+import { KIND_STYLES, PALETTE, kindOf, type NodeKind, type PaletteEntry } from '@/lib/automation/canvas';
 import { input } from './ui';
 
 export const DND_TYPE = 'application/x-prismconnex-node';
 
 /** Drag a step onto the canvas, or press its + button (keyboard and touch friendly). */
-export function NodePalette({ onAdd, hasTrigger, disabled }: { onAdd: (type: string) => void; hasTrigger: boolean; disabled?: boolean }) {
+type Props = {
+  onAdd: (type: string) => void; hasTrigger: boolean; disabled?: boolean;
+  /** Another catalogue's steps (sequences); defaults to Automation's. */
+  entries?: PaletteEntry[]; groups?: readonly string[]; startGroup?: string; kindFor?: (type: string) => NodeKind;
+};
+export function NodePalette({ onAdd, hasTrigger, disabled, entries: catalogue = PALETTE, groups: groupNames = ['Triggers', 'Logic', 'Actions'], startGroup = 'Triggers', kindFor = kindOf }: Props) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const entries = PALETTE.filter((e) => !q || `${e.label} ${e.description}`.toLowerCase().includes(q));
-    return (['Triggers', 'Logic', 'Actions'] as const).map((g) => ({ group: g, entries: entries.filter((e) => e.group === g) }));
-  }, [query]);
+    const entries = catalogue.filter((e) => !q || `${e.label} ${e.description}`.toLowerCase().includes(q));
+    return groupNames.map((g) => ({ group: g, entries: entries.filter((e) => e.group === g) }));
+  }, [query, catalogue, groupNames]);
 
   return (
     <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-slate-200 dark:border-[#22304A]" aria-label="Workflow steps">
@@ -30,8 +35,8 @@ export function NodePalette({ onAdd, hasTrigger, disabled }: { onAdd: (type: str
             <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{group}</h3>
             <ul className="space-y-1">
               {entries.map((entry) => {
-                const blocked = disabled || Boolean(entry.disabled) || (entry.group === 'Triggers' && hasTrigger);
-                const reason = entry.disabled ?? (entry.group === 'Triggers' && hasTrigger ? 'A workflow has one trigger. Delete the current trigger to change it.' : undefined);
+                const blocked = disabled || Boolean(entry.disabled) || (entry.group === startGroup && hasTrigger);
+                const reason = entry.disabled ?? (entry.group === startGroup && hasTrigger ? 'A workflow has one start step. Delete the current one to change it.' : undefined);
                 return (
                   <li key={entry.type}>
                     <div
@@ -40,7 +45,7 @@ export function NodePalette({ onAdd, hasTrigger, disabled }: { onAdd: (type: str
                       title={reason ?? entry.description}
                       className={`group flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 ${blocked ? 'cursor-not-allowed opacity-45' : 'cursor-grab hover:border-slate-200 hover:bg-slate-50 dark:hover:border-[#334155] dark:hover:bg-slate-800/60'}`}
                     >
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: KIND_STYLES[kindOf(entry.type)].dot }} aria-hidden />
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: KIND_STYLES[kindFor(entry.type)].dot }} aria-hidden />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[13px] font-medium text-slate-700 dark:text-slate-200">{entry.label}</div>
                         <div className="truncate text-[11px] text-slate-500">{entry.disabled ? 'Coming in a later update' : entry.description}</div>

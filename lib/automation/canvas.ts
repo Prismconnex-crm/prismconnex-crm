@@ -2,12 +2,12 @@ import {
   APPROVAL_BY_DEFAULT, FUTURE_ACTION_TYPES, FUTURE_TRIGGER_TYPES, isActionType, isTriggerType,
   type AutomationEdge, type AutomationGraph, type AutomationNode, type NodeConfig, type NodeType, type RuleInput,
 } from '@/models/automation';
-import { outgoing } from '@/lib/automation/graph';
+import { outgoing, type GraphLike } from '@/lib/automation/graph';
 
 // ─── Palette ─────────────────────────────────────────────────────────────────
 
 export type NodeKind = 'trigger' | 'condition' | 'delay' | 'action' | 'stop';
-export type PaletteEntry = { group: 'Triggers' | 'Logic' | 'Actions'; type: string; label: string; description: string; disabled?: string };
+export type PaletteEntry = { group: string; type: string; label: string; description: string; disabled?: string };
 
 export function kindOf(type: string): NodeKind {
   if (isTriggerType(type)) return 'trigger';
@@ -104,9 +104,9 @@ export function newNodeId() {
 export type FlowNode = { id: string; type: 'automation'; position: { x: number; y: number }; data: { node: AutomationNode }; selected?: boolean };
 export type FlowEdge = { id: string; source: string; target: string; sourceHandle?: string | null; label?: string; type?: string };
 
-export function toFlow(graph: AutomationGraph): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function toFlow(graph: GraphLike): { nodes: FlowNode[]; edges: FlowEdge[] } {
   return {
-    nodes: graph.nodes.map((node) => ({ id: node.id, type: 'automation', position: node.position, data: { node } })),
+    nodes: graph.nodes.map((node) => ({ id: node.id, type: 'automation', position: node.position, data: { node: node as AutomationNode } })),
     edges: graph.edges.map((edge) => ({
       id: edge.id, source: edge.source, target: edge.target,
       ...(edge.branch ? { sourceHandle: edge.branch, label: edge.branch === 'yes' ? 'Yes' : 'No' } : {}),
@@ -125,12 +125,12 @@ export function fromFlow(nodes: FlowNode[], edges: FlowEdge[]): AutomationGraph 
 }
 
 /** Live check while dragging a connection; the same rules validateGraph enforces on save. */
-export function canConnect(graph: AutomationGraph, c: { source: string; target: string; sourceHandle?: string | null }): { ok: boolean; reason?: string } {
+export function canConnect(graph: GraphLike, c: { source: string; target: string; sourceHandle?: string | null }, isStart: (type: string) => boolean = isTriggerType): { ok: boolean; reason?: string } {
   if (c.source === c.target) return { ok: false, reason: 'A step cannot connect to itself' };
   const source = graph.nodes.find((n) => n.id === c.source);
   const target = graph.nodes.find((n) => n.id === c.target);
   if (!source || !target) return { ok: false, reason: 'Step not found' };
-  if (isTriggerType(target.type)) return { ok: false, reason: 'Nothing can connect into the trigger' };
+  if (isStart(target.type)) return { ok: false, reason: `Nothing can connect into the ${isStart === isTriggerType ? 'trigger' : 'start step'}` };
   if (source.type === 'stop') return { ok: false, reason: 'Stop must be the last step' };
   const out = outgoing(graph, source.id);
   if (source.type === 'condition') {

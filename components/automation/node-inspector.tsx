@@ -3,7 +3,7 @@
 import { Plus, Trash2, X } from 'lucide-react';
 import {
   CONDITION_FIELDS, CONDITION_OPERATORS, LEAD_SOURCE_OPTIONS, LEAD_STATUS_OPTIONS, SENSITIVE_ACTIONS,
-  type AutomationNode, type ConditionGroup, type ConditionRule, type NodeConfig,
+  type AutomationNode, type ConditionField, type ConditionGroup, type ConditionRule, type NodeConfig,
 } from '@/models/automation';
 import { PERSONALIZATION_VARIABLES } from '@/lib/automation/personalize';
 import { kindOf, labelOf } from '@/lib/automation/canvas';
@@ -17,13 +17,14 @@ type Props = {
 const FIELD_LABELS: Record<string, string> = {
   status: 'Lead status', score: 'Lead score', source: 'Lead source', ownerId: 'Assigned rep', jobTitle: 'Job title',
   companyName: 'Company', country: 'Country', daysSinceUpdate: 'Days since last update', hasEmail: 'Has email',
+  replied: 'Prospect replied', lastTask: 'Last task',
 };
 const OP_LABELS: Record<string, string> = {
   eq: 'is', neq: 'is not', gt: '>', gte: '≥', lt: '<', lte: '≤', contains: 'contains', not_contains: 'does not contain',
   is_empty: 'is empty', is_not_empty: 'is not empty', in: 'is one of',
 };
 
-function Select<T extends string>({ value, options, onChange, disabled, labels, ariaLabel }: {
+export function Select<T extends string>({ value, options, onChange, disabled, labels, ariaLabel }: {
   value: T | undefined; options: readonly T[]; onChange: (v: T) => void; disabled?: boolean; labels?: Record<string, string>; ariaLabel?: string;
 }) {
   return (
@@ -33,7 +34,7 @@ function Select<T extends string>({ value, options, onChange, disabled, labels, 
   );
 }
 
-function MemberSelect({ value, members, onChange, disabled }: { value?: string; members: Member[]; onChange: (id: string) => void; disabled?: boolean }) {
+export function MemberSelect({ value, members, onChange, disabled }: { value?: string; members: Member[]; onChange: (id: string) => void; disabled?: boolean }) {
   return (
     <select className={input} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label="Team member">
       <option value="">Choose a member…</option>
@@ -43,7 +44,7 @@ function MemberSelect({ value, members, onChange, disabled }: { value?: string; 
 }
 
 /** Inserts {{Variable}} at the end of the target text. */
-function VariablePicker({ onPick, disabled }: { onPick: (v: string) => void; disabled?: boolean }) {
+export function VariablePicker({ onPick, disabled }: { onPick: (v: string) => void; disabled?: boolean }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1" aria-label="Insert personalization">
       {PERSONALIZATION_VARIABLES.map((v) => (
@@ -56,7 +57,7 @@ function VariablePicker({ onPick, disabled }: { onPick: (v: string) => void; dis
   );
 }
 
-function Fallbacks({ value, onChange, disabled }: { value?: Record<string, string>; onChange: (v: Record<string, string>) => void; disabled?: boolean }) {
+export function Fallbacks({ value, onChange, disabled }: { value?: Record<string, string>; onChange: (v: Record<string, string>) => void; disabled?: boolean }) {
   const entries = Object.entries(value ?? {});
   return (
     <Field title="Fallback values" hint="Used when the lead has no value. Without one, the step fails instead of sending “Hi ,”.">
@@ -81,6 +82,8 @@ function Fallbacks({ value, onChange, disabled }: { value?: Record<string, strin
 
 function RuleValue({ rule, onChange, disabled }: { rule: ConditionRule; onChange: (r: ConditionRule) => void; disabled?: boolean }) {
   if (rule.operator === 'is_empty' || rule.operator === 'is_not_empty') return null;
+  if (rule.field === 'replied') return <Select value={String(rule.value ?? true) as 'true' | 'false'} options={['true', 'false']} labels={{ true: 'Yes', false: 'No' }} disabled={disabled} onChange={(v) => onChange({ ...rule, value: v === 'true' })} ariaLabel="Value" />;
+  if (rule.field === 'lastTask') return <Select value={(rule.value as string) ?? 'completed'} options={['completed', 'overdue'] as const} labels={{ completed: 'was completed', overdue: 'went overdue' }} disabled={disabled} onChange={(v) => onChange({ ...rule, value: v })} ariaLabel="Value" />;
   if (rule.field === 'hasEmail') return <Select value={String(rule.value ?? true) as 'true' | 'false'} options={['true', 'false']} labels={{ true: 'Yes', false: 'No' }} disabled={disabled} onChange={(v) => onChange({ ...rule, value: v === 'true' })} ariaLabel="Value" />;
   const choices = rule.field === 'status' ? LEAD_STATUS_OPTIONS : rule.field === 'source' ? LEAD_SOURCE_OPTIONS : null;
   if (rule.operator === 'in') {
@@ -95,7 +98,7 @@ function RuleValue({ rule, onChange, disabled }: { rule: ConditionRule; onChange
 }
 
 /** AND/OR rule editor; nested groups are shown read-only beyond the first level to keep it simple. */
-export function ConditionEditor({ group, onChange, disabled }: { group: ConditionGroup; onChange: (g: ConditionGroup) => void; disabled?: boolean }) {
+export function ConditionEditor({ group, onChange, disabled, fields = CONDITION_FIELDS }: { group: ConditionGroup; onChange: (g: ConditionGroup) => void; disabled?: boolean; fields?: readonly ConditionField[] }) {
   const set = (i: number, r: ConditionRule | ConditionGroup) => onChange({ ...group, rules: group.rules.map((x, j) => (j === i ? r : x)) });
   return (
     <div className="space-y-2">
@@ -105,12 +108,12 @@ export function ConditionEditor({ group, onChange, disabled }: { group: Conditio
       </div>
       {group.rules.map((rule, i) => 'combinator' in rule ? (
         <div key={i} className="rounded-lg border border-dashed border-slate-300 p-2 dark:border-[#334155]">
-          <ConditionEditor group={rule} disabled={disabled} onChange={(g) => set(i, g)} />
+          <ConditionEditor group={rule} disabled={disabled} fields={fields} onChange={(g) => set(i, g)} />
         </div>
       ) : (
         <div key={i} className="space-y-1 rounded-lg bg-slate-50 p-2 dark:bg-[#0B1424]">
           <div className="flex gap-1">
-            <Select value={rule.field} options={CONDITION_FIELDS} labels={FIELD_LABELS} disabled={disabled} onChange={(field) => set(i, { ...rule, field, value: undefined })} ariaLabel="Field" />
+            <Select value={rule.field} options={fields} labels={FIELD_LABELS} disabled={disabled} onChange={(field) => set(i, { ...rule, field, value: undefined })} ariaLabel="Field" />
             <button type="button" disabled={disabled} onClick={() => onChange({ ...group, rules: group.rules.filter((_, j) => j !== i) })} className="p-1 text-slate-400 hover:text-red-500" aria-label="Remove rule"><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
           <Select value={rule.operator} options={CONDITION_OPERATORS} labels={OP_LABELS} disabled={disabled} onChange={(operator) => set(i, { ...rule, operator })} ariaLabel="Operator" />

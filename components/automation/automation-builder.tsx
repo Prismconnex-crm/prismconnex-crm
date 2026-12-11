@@ -1,20 +1,14 @@
 'use client';
 
-import '@xyflow/react/style.css';
-import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { ArrowLeft, CheckCircle2, Copy, FlaskConical, History, Loader2, Pause, Play, Save, Settings2, Trash2 } from 'lucide-react';
 import {
-  Background, Controls, MarkerType, MiniMap, ReactFlow, ReactFlowProvider, addEdge, useEdgesState, useNodesState, useReactFlow,
-  type Connection, type Edge, type FinalConnectionState, type IsValidConnection,
-} from '@xyflow/react';
-import { ArrowLeft, CheckCircle2, Copy, FlaskConical, History, Loader2, Pause, Play, Save, Settings2, Trash2, TriangleAlert } from 'lucide-react';
-import {
-  isTriggerType, type AutomationNode, type AutomationRuleDTO, type AutomationVersionDTO, type NodeType, type ReentryPolicy, type RuleInput,
+  isTriggerType, type AutomationGraph, type AutomationNode, type AutomationRuleDTO, type AutomationVersionDTO, type NodeType, type ReentryPolicy, type RuleInput,
 } from '@/models/automation';
-import { validateGraph } from '@/lib/automation/graph';
-import { canConnect, defaultConfig, fromFlow, kindOf, KIND_STYLES, newNodeId, toFlow, type FlowEdge, type FlowNode } from '@/lib/automation/canvas';
+import { validateGraph, type GraphLike } from '@/lib/automation/graph';
+import { PALETTE, defaultConfig, kindOf, labelOf, summarize } from '@/lib/automation/canvas';
 import type { RunOutcome } from '@/lib/automation/interpreter';
-import { nodeTypes, type AutomationFlowNode } from './flow-nodes';
-import { DND_TYPE, NodePalette } from './node-palette';
+import { FlowCanvas, type FlowCatalog } from './flow-canvas';
 import { NodeInspector } from './node-inspector';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog, Field, StatusBadge, button, formatDate, input, primary, request, type Member, type WebhookOption, type SequenceOption } from './ui';
@@ -24,82 +18,38 @@ type Props = {
   onSaved: (rule: AutomationRuleDTO) => void; onDeleted: () => void; onBack: () => void; notify: (message: string, tone?: 'ok' | 'error') => void;
 };
 
-const edgeStyle = (edge: FlowEdge): Edge => ({
-  ...edge, type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed },
-  style: edge.sourceHandle === 'yes' ? { stroke: '#10b981' } : edge.sourceHandle === 'no' ? { stroke: '#ef4444' } : undefined,
-  labelStyle: { fontSize: 11, fontWeight: 600 },
-});
+export const AUTOMATION_CATALOG: FlowCatalog = {
+  palette: PALETTE, groups: ['Triggers', 'Logic', 'Actions'], startGroup: 'Triggers', isStart: isTriggerType, kindOf,
+  view: (node) => ({ kind: kindOf(node.type), label: labelOf(node.type), summary: summarize(node as AutomationNode) }),
+  defaultConfig: (type) => defaultConfig(type as NodeType),
+  emptyHint: 'Drag steps from the left onto the canvas, then connect them from the dot below each step.',
+  validMessage: 'Workflow is valid and ready to activate',
+};
+const validateAutomation = (graph: GraphLike) => validateGraph(graph);
 
 function Builder({ rule, draft, canManage, members, webhooks, sequences = [], onSaved, onDeleted, onBack, notify }: Props) {
-  const initial = useMemo(() => toFlow(draft.graph), [draft]);
-  const [nodes, setNodes, onNodesChange] = useNodesState<AutomationFlowNode>(initial.nodes as AutomationFlowNode[]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges.map(edgeStyle));
+  const [initialGraph, setInitialGraph] = useState<AutomationGraph>(draft.graph);
+  const [canvasKey, setCanvasKey] = useState(0);
+  const [graph, setGraph] = useState<AutomationGraph>(draft.graph);
   const [name, setName] = useState(draft.name);
   const [description, setDescription] = useState(draft.description ?? '');
   const [reentry, setReentry] = useState<ReentryPolicy>(draft.reentry);
   const [current, setCurrent] = useState<AutomationRuleDTO | null>(rule);
-  const [selected, setSelected] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [clearSelection, setClearSelection] = useState(0);
   const [dirty, setDirty] = useState(!rule);
   const [busy, setBusy] = useState<string | null>(null);
-  const [hint, setHint] = useState('');
   const [confirm, setConfirm] = useState<null | 'delete' | 'pause'>(null);
   const [versions, setVersions] = useState<AutomationVersionDTO[] | null>(null);
   const [testOpen, setTestOpen] = useState(false);
-  const wrapper = useRef<HTMLDivElement>(null);
-  const { screenToFlowPosition } = useReactFlow();
   const readOnly = !canManage;
 
-  const graph = useMemo(() => fromFlow(nodes as unknown as FlowNode[], edges as FlowEdge[]), [nodes, edges]);
   const validation = useMemo(() => validateGraph(graph), [graph]);
-  const errorsByNode = useMemo(() => new Map(validation.errors.filter((e) => e.nodeId).map((e) => [e.nodeId!, e.message])), [validation]);
-  const viewNodes = useMemo(() => nodes.map((n) => ({ ...n, data: { ...n.data, error: errorsByNode.get(n.id) } })), [nodes, errorsByNode]);
-  const selectedNode = nodes.find((n) => n.id === selected)?.data.node ?? null;
-  const hasTrigger = graph.nodes.some((n) => isTriggerType(n.type));
-
   const touch = () => setDirty(true);
-
-  const addNode = useCallback((type: string, position?: { x: number; y: number }) => {
-    if (readOnly) return;
-    const lowest = nodes.reduce((y, n) => Math.max(y, n.position.y), -130);
-    const node = { id: newNodeId(), type, position: position ?? { x: 260, y: lowest + 130 }, config: defaultConfig(type as NodeType) } as AutomationNode;
-    setNodes((ns) => [...ns, { id: node.id, type: 'automation', position: node.position, data: { node } }]);
-    setSelected(node.id);
-    touch();
-  }, [nodes, readOnly, setNodes]);
-
-  const onDrop = useCallback((event: DragEvent) => {
-    event.preventDefault();
-    const type = event.dataTransfer.getData(DND_TYPE);
-    if (!type) return;
-    if (isTriggerType(type) && hasTrigger) { setHint('A workflow has one trigger. Delete the current trigger first.'); return; }
-    addNode(type, screenToFlowPosition({ x: event.clientX - 115, y: event.clientY - 30 }));
-  }, [addNode, hasTrigger, screenToFlowPosition]);
-
-  const isValidConnection: IsValidConnection<Edge> = useCallback((c) => canConnect(graph, { source: c.source, target: c.target, sourceHandle: c.sourceHandle }).ok, [graph]);
-  const onConnect = useCallback((c: Connection) => {
-    const branch = c.sourceHandle === 'yes' || c.sourceHandle === 'no' ? c.sourceHandle : null;
-    setEdges((es) => addEdge(edgeStyle({ id: `e_${newNodeId()}`, source: c.source, target: c.target, sourceHandle: branch, ...(branch ? { label: branch === 'yes' ? 'Yes' : 'No' } : {}) }), es));
-    setHint('');
-    touch();
-  }, [setEdges]);
-  const onConnectEnd = useCallback((_: unknown, state: FinalConnectionState) => {
-    if (state.isValid === false && state.fromNode && state.toNode) {
-      setHint(canConnect(graph, { source: state.fromNode.id, target: state.toNode.id, sourceHandle: state.fromHandle?.id }).reason ?? 'That connection is not allowed');
-    }
-  }, [graph]);
-
-  const updateConfig = (config: AutomationNode['config']) => {
-    setNodes((ns) => ns.map((n) => (n.id === selected ? { ...n, data: { ...n.data, node: { ...n.data.node, config } as AutomationNode } } : n)));
-    touch();
-  };
-  const deleteSelected = () => {
-    if (!selected) return;
-    setNodes((ns) => ns.filter((n) => n.id !== selected));
-    setEdges((es) => es.filter((e) => e.source !== selected && e.target !== selected));
-    setSelected(null);
-    touch();
-  };
+  const onGraphChange = useCallback((next: GraphLike, edited: boolean) => {
+    setGraph(next as AutomationGraph);
+    if (edited) setDirty(true);
+  }, []);
 
   const payload = (): RuleInput => ({ name: name.trim() || 'Untitled automation', description: description.trim() || undefined, graph, reentry });
 
@@ -146,8 +96,7 @@ function Builder({ rule, draft, canManage, members, webhooks, sequences = [], on
     if (!current) return;
     try {
       const restored = await request<AutomationRuleDTO>(`/api/automations/${current.id}/actions`, { method: 'POST', body: JSON.stringify({ action: 'restore', version, expectedRevision: current.revision }) });
-      const flow = toFlow(restored.graph);
-      setNodes(flow.nodes as AutomationFlowNode[]); setEdges(flow.edges.map(edgeStyle));
+      setInitialGraph(restored.graph); setGraph(restored.graph); setCanvasKey((k) => k + 1);
       setCurrent(restored); setDirty(false); setVersions(null); onSaved(restored);
       notify(`Version ${version} restored into the draft. Activate to publish it.`);
     } catch (e) { notify(e instanceof Error ? e.message : 'Could not restore', 'error'); }
@@ -165,7 +114,7 @@ function Builder({ rule, draft, canManage, members, webhooks, sequences = [], on
         {current?.publishedVersion && <span className="text-[11px] text-slate-500">v{current.publishedVersion} live</span>}
         {dirty && <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">Unsaved changes</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <button type="button" className={button} onClick={() => { setShowSettings((s) => !s); setSelected(null); }}><Settings2 className="h-4 w-4" /> Settings</button>
+          <button type="button" className={button} onClick={() => { setShowSettings((s) => !s); setClearSelection((n) => n + 1); }}><Settings2 className="h-4 w-4" /> Settings</button>
           {current && <button type="button" className={button} onClick={openVersions}><History className="h-4 w-4" /> Versions</button>}
           {canManage && <button type="button" className={button} disabled={!current || dirty} onClick={() => setTestOpen(true)} title={dirty ? 'Save first' : 'Simulate against a real lead'}><FlaskConical className="h-4 w-4" /> Test run</button>}
           {canManage && current && <button type="button" className={button} disabled={!!busy} onClick={() => lifecycle('duplicate')}><Copy className="h-4 w-4" /> Duplicate</button>}
@@ -179,54 +128,14 @@ function Builder({ rule, draft, canManage, members, webhooks, sequences = [], on
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        {canManage && <NodePalette onAdd={(t) => addNode(t)} hasTrigger={hasTrigger} />}
-        <div className="relative min-w-0 flex-1" ref={wrapper} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={onDrop}>
-          <ReactFlow
-            nodes={viewNodes} edges={edges} nodeTypes={nodeTypes}
-            onNodesChange={(c) => { onNodesChange(c); if (c.toArray().some((x) => x.type === 'remove' || (x.type === 'position' && x.dragging === false))) touch(); }}
-            onEdgesChange={(c) => { onEdgesChange(c); if (c.getByType('remove').length) touch(); }}
-            onConnect={onConnect} onConnectEnd={onConnectEnd} isValidConnection={isValidConnection}
-            onNodeClick={(_, n) => { setSelected(n.id); setShowSettings(false); }} onPaneClick={() => setSelected(null)}
-            nodesDraggable={!readOnly} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
-            fitView fitViewOptions={{ padding: 0.25, maxZoom: 1 }} minZoom={0.2} maxZoom={1.8} proOptions={{ hideAttribution: true }}
-          >
-            <Background gap={18} size={1} />
-            <Controls showInteractive={!readOnly} />
-            <MiniMap pannable zoomable nodeColor={(n) => KIND_STYLES[kindOf((n.data as AutomationFlowNode['data']).node.type)].dot} className="!bg-white dark:!bg-[#111B2E]" />
-          </ReactFlow>
-          {hint && (
-            <div role="status" className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] text-white shadow-lg dark:bg-slate-700">
-              {hint} <button type="button" className="ml-2 underline" onClick={() => setHint('')}>Dismiss</button>
-            </div>
-          )}
-          {graph.nodes.length <= 1 && canManage && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-16 text-center text-[13px] text-slate-500">Drag steps from the left onto the canvas, then connect them from the dot below each step.</div>
-          )}
-          {/* Validation drawer */}
-          <div className="absolute inset-x-3 bottom-3 z-10 max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-[12px] shadow dark:border-[#22304A] dark:bg-[#111B2E]/95">
-            {validation.valid ? (
-              <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Workflow is valid and ready to activate</span>
-            ) : (
-              <>
-                <div className="mb-1 inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400"><TriangleAlert className="h-4 w-4" /> {validation.errors.length} problem{validation.errors.length === 1 ? '' : 's'} to fix before activating</div>
-                <ul className="space-y-0.5">
-                  {validation.errors.map((e, i) => (
-                    <li key={i}>
-                      {e.nodeId ? <button type="button" className="text-left text-slate-700 hover:underline dark:text-slate-300" onClick={() => setSelected(e.nodeId!)}>• {e.message}</button> : <span className="text-slate-700 dark:text-slate-300">• {e.message}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </div>
-
-        {selectedNode && (
-          <NodeInspector node={selectedNode} readOnly={readOnly} members={members} webhooks={webhooks} sequences={sequences}
-            onChange={updateConfig} onDelete={deleteSelected} onClose={() => setSelected(null)} />
+      <FlowCanvas
+        key={canvasKey} catalog={AUTOMATION_CATALOG} initialGraph={initialGraph} readOnly={readOnly} validate={validateAutomation}
+        onChange={onGraphChange} clearSelection={clearSelection} onSelect={(id) => { if (id) setShowSettings(false); }}
+        renderInspector={({ node, onChange, onDelete, onClose }) => (
+          <NodeInspector node={node as AutomationNode} readOnly={readOnly} members={members} webhooks={webhooks} sequences={sequences}
+            onChange={(config) => onChange(config)} onDelete={onDelete} onClose={onClose} />
         )}
-        {!selectedNode && showSettings && (
+        sidePanel={showSettings ? (
           <aside className="w-[320px] shrink-0 space-y-3 overflow-y-auto border-l border-slate-200 p-4 dark:border-[#22304A]" aria-label="Automation settings">
             <h3 className="text-[14px] font-semibold text-slate-800 dark:text-slate-100">Automation settings</h3>
             <Field title="Description"><textarea className={`${input} min-h-[70px]`} disabled={readOnly} value={description} onChange={(e) => { setDescription(e.target.value); touch(); }} /></Field>
@@ -247,8 +156,8 @@ function Builder({ rule, draft, canManage, members, webhooks, sequences = [], on
               {current && <p className="mt-1.5">Created {formatDate(current.createdAt)} · last change {formatDate(current.updatedAt)}</p>}
             </div>
           </aside>
-        )}
-      </div>
+        ) : null}
+      />
 
       <ConfirmDialog open={confirm === 'delete'} title="Delete this automation?" destructive confirm="Delete"
         body="Open and waiting executions are cancelled. Execution history is kept for auditing." onConfirm={remove} onClose={() => setConfirm(null)} />
@@ -337,5 +246,5 @@ function TestRunDialog({ ruleId, onClose }: { ruleId: string; onClose: () => voi
 }
 
 export function AutomationBuilder(props: Props) {
-  return <ReactFlowProvider><Builder {...props} /></ReactFlowProvider>;
+  return <Builder {...props} />;
 }
