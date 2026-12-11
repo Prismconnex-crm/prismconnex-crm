@@ -654,6 +654,16 @@ function resolveContactKey(domain: string | null, companyName?: string | null): 
 }
 
 /**
+ * Whether the exhibitor already has an imported contact list with people in it
+ * (data/company-contacts). Used by the Prospeo batch to leave manually
+ * imported companies alone; an empty placeholder file does not count.
+ */
+export function hasImportedContactList(domain: string | null, companyName?: string | null): boolean {
+  const key = resolveContactKey(domain, companyName);
+  return !!key && (CONTACT_FILES[key]?.contacts.length ?? 0) > 0;
+}
+
+/**
  * Companies whose People table shows the LinkedIn + paper-plane pair on every
  * row, inert where the contact has no LinkedIn URL. Everyone else shows "-"
  * for a missing contact LinkedIn (the owner's instruction for Acer et al.).

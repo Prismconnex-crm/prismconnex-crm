@@ -24,7 +24,8 @@
     "exhibitors:to-companies": "node scripts/exhibitors/import-to-companies.mjs",
     "exhibitors:industries": "node scripts/exhibitors/classify-industries.mjs",
     "exhibitors:claude-industries": "node scripts/exhibitors/claude-industries.mjs",
-    "exhibitors:find-websites": "node scripts/exhibitors/find-websites.mjs"
+    "exhibitors:find-websites": "node scripts/exhibitors/find-websites.mjs",
+    "prospeo:batch": "node scripts/prospeo/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

@@ -49,6 +49,9 @@ const envSchema = z.object({
     // Prospeo — People Search for exhibitor People tabs (lib/prospeo/).
     // Server-side only; absent = the Prospeo routes return 503.
     PROSPEO_API_KEY: z.string().optional(),
+    // Optional comma-separated emails allowed to spend Prospeo credits, on top
+    // of the ADMIN role (lib/prospeo/access.ts).
+    PROSPEO_ADMIN_EMAILS: z.string().optional(),
 });
 
 export const env = envSchema.parse({
@@ -70,4 +73,5 @@ export const env = envSchema.parse({
     OPENAI_MODEL: process.env.OPENAI_MODEL,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
     PROSPEO_API_KEY: process.env.PROSPEO_API_KEY,
+    PROSPEO_ADMIN_EMAILS: process.env.PROSPEO_ADMIN_EMAILS,
 });

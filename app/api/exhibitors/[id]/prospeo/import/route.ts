@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionPayload } from "@/lib/auth/session";
+import { resolveTenant } from "@/lib/auth/tenant";
+import { assertProspeoAdmin } from "@/lib/prospeo/access";
 import { importProspeo } from "@/lib/prospeo/service";
 import { prospeoErrorResponse } from "../errors";
 
@@ -19,8 +20,13 @@ const bodySchema = z.object({
  * Idempotent: re-running updates instead of duplicating.
  */
 export async function POST(request: Request, { params }: { params: { id: string } }) {
-  if (!(await getSessionPayload())) {
-    return NextResponse.json({ error: "Sign in to use Prospeo." }, { status: 401 });
+  // Spends credits on the shared Prospeo account: ADMIN only (lib/prospeo/access.ts).
+  try {
+    const tenant = await resolveTenant();
+    if (!tenant) return NextResponse.json({ error: "Sign in to use Prospeo." }, { status: 401 });
+    assertProspeoAdmin(tenant);
+  } catch (error) {
+    return prospeoErrorResponse(error);
   }
   let body: z.infer<typeof bodySchema>;
   try {

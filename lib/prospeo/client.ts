@@ -141,6 +141,54 @@ export async function searchPersonPage(
   throw lastError ?? new ProspeoError("UNKNOWN", "Prospeo request failed");
 }
 
+export type ProspeoAccount = {
+  currentPlan: string | null;
+  remainingCredits: number;
+  usedCredits: number;
+  nextQuotaRenewalDate: string | null;
+};
+
+/**
+ * GET /account-information — plan and credit balance. Prospeo documents this
+ * endpoint as free ("This endpoint is free to use"); the batch reads it before
+ * and after a run to check the balance and report real consumption.
+ */
+export async function getAccountInformation(options: Pick<SearchOptions, "apiKey" | "fetchImpl">): Promise<ProspeoAccount> {
+  const fetchImpl = options.fetchImpl ?? (fetch as ProspeoFetch);
+  let response: Response;
+  try {
+    response = await fetchImpl(`${PROSPEO_BASE_URL}/account-information`, {
+      method: "GET",
+      headers: { "X-KEY": options.apiKey },
+    });
+  } catch (cause) {
+    throw new ProspeoError("NETWORK_ERROR", cause instanceof Error ? cause.message : "Network error");
+  }
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await response.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+  if (body.error === true || !response.ok) {
+    const code = typeof body.error_code === "string" ? body.error_code : `HTTP_${response.status}`;
+    throw new ProspeoError(code, `Prospeo error ${code}`, response.status);
+  }
+  const data = ((body.response ?? body) as Record<string, unknown>) ?? {};
+  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : Number(value));
+  const remaining = num(data.remaining_credits);
+  const used = num(data.used_credits);
+  if (!Number.isFinite(remaining)) {
+    throw new ProspeoError("UNEXPECTED_RESPONSE", "Prospeo account information had no remaining_credits");
+  }
+  return {
+    currentPlan: typeof data.current_plan === "string" ? data.current_plan : null,
+    remainingCredits: remaining,
+    usedCredits: Number.isFinite(used) ? used : 0,
+    nextQuotaRenewalDate: typeof data.next_quota_renewal_date === "string" ? data.next_quota_renewal_date : null,
+  };
+}
+
 export type SearchAllResult = {
   results: ProspeoSearchResult[];
   totalCount: number;
