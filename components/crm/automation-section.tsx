@@ -1,89 +1,229 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Bell, Clock, Pause, Play, Plus, RefreshCw, Trash2, Zap } from 'lucide-react';
-import { AUTOMATION_TEMPLATES, type AutomationInput, type AutomationOverview, type AutomationRule, type AutomationTrigger } from '@/models/automation';
-import { AutomationEditor } from '@/components/automation/automation-editor';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, AlertTriangle, CheckCircle2, Clock, DatabaseZap, Loader2, PauseCircle, Plus, RefreshCw, Search, ShieldCheck, Workflow, XCircle, Zap } from 'lucide-react';
+import type { AutomationOverviewDTO, AutomationRuleDTO, AutomationRuleSummary, ExecutionStatus, RuleInput } from '@/models/automation';
+import { BLANK_RULE, labelOf, type Template } from '@/lib/automation/canvas';
+import { TemplatesGallery } from '@/components/automation/templates-gallery';
+import { ExecutionsPanel } from '@/components/automation/executions-panel';
+import { RequestError, StatusBadge, button, card, formatDate, input, primary, request, type Member, type WebhookOption } from '@/components/automation/ui';
 
-const card = 'rounded-xl border border-slate-200 bg-white p-5 dark:border-[#22304A] dark:bg-[#111B2E]';
-const button = 'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#334155] dark:hover:bg-slate-800';
-const primary = `${button.replace('hover:bg-slate-50', 'hover:bg-indigo-700').replace('dark:hover:bg-slate-800', 'dark:hover:bg-indigo-700')} border-transparent bg-indigo-600 text-white`;
-const payload = (rule: AutomationRule): AutomationInput => ({ name: rule.name, trigger: rule.trigger, status: rule.status === 'deleted' ? 'draft' : rule.status, conditions: rule.conditions });
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { cache: 'no-store', ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message || 'Automation could not be loaded. Please try again.');
-  return data as T;
+// React Flow measures the DOM, so the canvas is client-only.
+const AutomationBuilder = dynamic(() => import('@/components/automation/automation-builder').then((m) => m.AutomationBuilder), {
+  ssr: false,
+  loading: () => <div className="flex h-[480px] items-center justify-center gap-2 text-[13px] text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading builder…</div>,
+});
+
+type Tab = 'overview' | 'builder' | 'templates' | 'executions';
+type Open = { rule: AutomationRuleDTO | null; draft: RuleInput; key: string };
+type Toast = { message: string; tone: 'ok' | 'error' } | null;
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'overview', label: 'Overview' }, { id: 'builder', label: 'Builder' },
+  { id: 'templates', label: 'Templates' }, { id: 'executions', label: 'Executions' },
+];
+
+function Metric({ icon: Icon, label, value, tone = 'text-slate-800 dark:text-slate-100', hint }: { icon: typeof Zap; label: string; value: string | number; tone?: string; hint?: string }) {
+  return (
+    <div className={`${card} p-4`}>
+      <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500"><Icon className="h-4 w-4" aria-hidden /> {label}</div>
+      <div className={`mt-1.5 text-[22px] font-semibold ${tone}`}>{value}</div>
+      {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
+    </div>
+  );
 }
 
 export function AutomationSection() {
-  const [data, setData] = useState<AutomationOverview | null>(null);
+  const [data, setData] = useState<AutomationOverviewDTO | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [tab, setTab] = useState<Tab>('overview');
+  const [execStatus, setExecStatus] = useState<ExecutionStatus | ''>('');
+  const [open, setOpen] = useState<Open | null>(null);
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState<'rules' | 'templates' | 'history'>('rules');
-  const [editor, setEditor] = useState<{ id?: string; revision?: number; input: AutomationInput } | null>(null);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [members, setMembers] = useState<Member[]>([]);
+  const [webhooks, setWebhooks] = useState<WebhookOption[]>([]);
+  const [toast, setToast] = useState<Toast>(null);
+
+  const notify = useCallback((message: string, tone: 'ok' | 'error' = 'ok') => setToast({ message, tone }), []);
+  useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(null), 5000); return () => window.clearTimeout(t); }, [toast]);
 
   const refresh = useCallback(async () => {
-    try { setData(await request<AutomationOverview>('/api/automations')); setError(''); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not load automation'); }
-    finally { setLoading(false); }
+    try { setData(await request<AutomationOverviewDTO>('/api/automations')); setError(''); setSetupRequired(false); }
+    catch (e) {
+      if (e instanceof RequestError && e.setupRequired) setSetupRequired(true);
+      else setError(e instanceof Error ? e.message : 'Could not load automations');
+    } finally { setLoading(false); }
   }, []);
+
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('tab');
+    if (t && TABS.some((x) => x.id === t)) setTab(t as Tab);
+    const s = params.get('status');
+    if (s) setExecStatus(s as ExecutionStatus);
     void refresh();
+    request<{ members: Member[] }>('/api/workspace/members').then((r) => setMembers(r.members)).catch(() => undefined);
+    request<{ endpoints: WebhookOption[] }>('/api/integrations/webhooks').then((r) => setWebhooks(r.endpoints ?? [])).catch(() => undefined);
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 30_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  function edit(rule?: AutomationRule, trigger: AutomationTrigger = 'lead.created') {
-    setEditor({ id: rule?.id, revision: rule?.revision, input: rule ? payload(rule) : { name: AUTOMATION_TEMPLATES.find(t => t.trigger === trigger)!.name, trigger, status: 'draft', conditions: {} } });
+  const rules = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (data?.rules ?? []).filter((r) => (!statusFilter || r.status === statusFilter) && (!q || `${r.name} ${r.description ?? ''} ${labelOf(r.trigger)}`.toLowerCase().includes(q)));
+  }, [data, search, statusFilter]);
+
+  const openRule = (rule: AutomationRuleDTO) => {
+    setOpen({ rule, draft: { name: rule.name, description: rule.description ?? undefined, graph: rule.graph, reentry: rule.reentry }, key: `${rule.id}:${rule.revision}` });
+    setTab('builder');
+  };
+  const openDraft = (draft: RuleInput) => { setOpen({ rule: null, draft, key: `new:${Date.now()}` }); setTab('builder'); };
+  const useTemplate = (t: Template) => openDraft(t.build());
+
+  if (setupRequired) {
+    return (
+      <div className={`${card} mx-auto mt-6 max-w-2xl p-8 text-center`}>
+        <DatabaseZap className="mx-auto h-10 w-10 text-amber-500" aria-hidden />
+        <h2 className="mt-3 text-[18px] font-semibold text-slate-800 dark:text-slate-100">Automation needs a database update</h2>
+        <p className="mt-2 text-[13px] text-slate-600 dark:text-slate-400">
+          The automation tables have not been created yet. An administrator needs to apply the migration <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">20261211200000_automation_engine</code>.
+          Existing lead notifications keep working until then.
+        </p>
+        <button type="button" className={`${button} mt-4`} onClick={() => { setLoading(true); void refresh(); }}><RefreshCw className="h-4 w-4" /> Check again</button>
+      </div>
+    );
   }
-  async function save(input: AutomationInput) {
-    setBusy(true);
-    try {
-      await request(editor?.id ? `/api/automations/${encodeURIComponent(editor.id)}` : '/api/automations', { method: editor?.id ? 'PATCH' : 'POST', body: JSON.stringify(editor?.id ? { ...input, expectedRevision: editor.revision } : input) });
-      setEditor(null); setNotice('Automation saved. Active rules run through the server scheduler.'); await refresh();
-    } finally { setBusy(false); }
-  }
-  async function change(rule: AutomationRule, remove = false) {
-    if (remove && !window.confirm(`Delete “${rule.name}”? Run history is kept. Default lead alerts resume for creation and assignment rules.`)) return;
-    setBusy(true); setError('');
-    try {
-      await request(`/api/automations/${encodeURIComponent(rule.id)}`, { method: remove ? 'DELETE' : 'PATCH', ...(remove ? {} : { body: JSON.stringify({ ...payload(rule), expectedRevision: rule.revision, status: rule.status === 'active' ? 'paused' : 'active' }) }) });
-      setNotice(remove ? 'Automation deleted. History was kept.' : rule.status === 'active' ? 'Automation paused.' : 'Automation enabled.'); await refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update'); }
-    finally { setBusy(false); }
-  }
-  const canManage = Boolean(data?.canManage && !busy);
-  const rules = (data?.rules || []).filter(r => r.name.toLowerCase().includes(search.toLowerCase()));
-  return <div className="mx-auto max-w-6xl space-y-5 pb-12 text-slate-900 dark:text-slate-100">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="flex items-center gap-2 text-xl font-bold"><Zap className="size-5 text-indigo-500" />Automation</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Keep lead owners informed and follow-ups on time.</p></div><div className="flex gap-2"><button className={button} onClick={() => void refresh()} disabled={loading || busy}><RefreshCw className="size-4" />Refresh</button><button className={primary} onClick={() => edit()} disabled={!canManage}><Plus className="size-4" />Create automation</button></div></div>
-    {error && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{error}</div>}
-    {notice && <div role="status" className="flex items-center justify-between rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">{notice}<button className="ml-3 underline" onClick={() => setNotice('')}>Dismiss</button></div>}
-    {loading && <p role="status">Loading automations…</p>}
-    {data && <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Active rules', data.stats.active], ['Successful runs', data.stats.succeeded], ['Failed runs', data.stats.failed], ['Pending / running', data.stats.pending]].map(([label, value]) => <div key={label} className={card}><div className="text-sm text-slate-500 dark:text-slate-400">{label}</div><div className="mt-2 text-2xl font-bold">{value}</div></div>)}</div>
-      <div className="flex gap-3 rounded-lg bg-slate-50 p-4 text-sm dark:bg-[#0B1220]"><Clock className="mt-0.5 size-4 shrink-0" /><div>Active rules need the server scheduler. Notifications appear under the bell and as popups while the CRM is open. Run history confirms processing; enabling a rule does not start the scheduler.<br /><span className="text-slate-500 dark:text-slate-400">One rule per trigger prevents duplicate alerts.</span></div></div>
-      {!data.canManage && <p className="text-sm text-slate-500">You can view automations. Ask a workspace administrator to create or change a rule.</p>}
-    </>}
-    <div className="flex flex-wrap gap-2" aria-label="Automation views">{(['rules', 'templates', 'history'] as const).map(value => <button key={value} aria-pressed={tab === value} className={tab === value ? primary : button} onClick={() => setTab(value)}>{value === 'rules' ? 'My automations' : value === 'templates' ? 'Templates' : 'Run history'}</button>)}</div>
-    {tab === 'templates' && <div className="grid gap-4 md:grid-cols-3">{AUTOMATION_TEMPLATES.map(template => {
-      const existing = data?.rules.find(r => r.trigger === template.trigger);
-      return <div key={template.trigger} className={`${card} flex flex-col gap-3`}><Bell className="size-6 text-indigo-500" /><h2 className="font-semibold">{template.name}</h2><p className="flex-1 text-sm text-slate-500 dark:text-slate-400">{template.description}</p><button className={button} disabled={!canManage} onClick={() => edit(existing, template.trigger)}>{existing ? 'Edit existing rule' : 'Use template'}</button></div>;
-    })}</div>}
-    {tab === 'rules' && data && <div className={card}>
-      <label className="block max-w-sm text-sm">Search automations<input className="mt-1 w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-600" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name" /></label>
-      {!rules.length && <div className="py-10 text-center"><h2 className="font-semibold">{search ? 'No matching automations' : 'No automations yet'}</h2><p className="mt-2 text-sm text-slate-500">Choose a template to create your first rule. Existing lead alerts continue until you enable or pause a configured rule.</p><button className={`${button} mt-4`} onClick={() => setTab('templates')}>Browse templates</button></div>}
-      <div className="mt-4 divide-y divide-slate-200 dark:divide-slate-700">{rules.map(rule => <div key={rule.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
-        <div><h2 className="font-semibold">{rule.name} <span className="ml-2 rounded bg-slate-100 px-2 py-1 text-xs font-normal capitalize dark:bg-slate-800">{rule.status}</span></h2><p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{AUTOMATION_TEMPLATES.find(t => t.trigger === rule.trigger)?.name} → Notify lead owner</p><p className="mt-1 text-xs text-slate-500">Status: {rule.conditions.status || 'Any'} · Source: {rule.conditions.source || 'Any'} · Updated {new Date(rule.updatedAt).toLocaleString()}</p></div>
-        <div className="flex flex-wrap gap-2"><button className={button} disabled={!canManage} onClick={() => edit(rule)}>Edit / Test</button><button className={button} disabled={!canManage} onClick={() => void change(rule)}>{rule.status === 'active' ? <Pause className="size-4" /> : <Play className="size-4" />}{rule.status === 'active' ? 'Pause' : 'Enable'}</button><button className={`${button} text-red-600`} disabled={!canManage} onClick={() => void change(rule, true)}><Trash2 className="size-4" />Delete</button></div>
-      </div>)}</div>
-    </div>}
-    {tab === 'history' && data && <div className={card}><h2 className="font-semibold">Latest 100 runs</h2><p className="mt-1 text-sm text-slate-500">Sample previews are not saved here. Failed runs retry up to three times.</p>
-      {!data.runs.length ? <p className="py-8 text-sm text-slate-500">No runs yet. Enable a rule and allow the server scheduler to process a matching event.</p> : <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b dark:border-slate-700">{['Automation / Lead', 'Status', 'Result', 'Updated'].map(label => <th key={label} className="px-2 py-3 font-medium">{label}</th>)}</tr></thead><tbody>{data.runs.map(run => <tr key={run.id} className="border-b border-slate-100 dark:border-slate-800"><td className="px-2 py-3">{run.ruleName}<div className="text-xs text-slate-500">{run.lead.fullName || 'Unnamed lead'}</div></td><td className="px-2 py-3 capitalize">{run.status}<div className="text-xs text-slate-500">Attempts: {run.attempts}/3</div></td><td className="max-w-sm px-2 py-3">{run.result || 'Waiting for the worker'}</td><td className="whitespace-nowrap px-2 py-3 text-xs">{new Date(run.updatedAt).toLocaleString()}</td></tr>)}</tbody></table></div>}
-    </div>}
-    {editor && <AutomationEditor initial={editor.input} editing={Boolean(editor.id)} busy={busy} onClose={() => setEditor(null)} onSave={save} />}
-  </div>;
+
+  const stats = data?.stats;
+  const canManage = data?.canManage ?? false;
+
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-[22px] font-semibold text-slate-900 dark:text-white"><Workflow className="h-5 w-5 text-indigo-500" /> Automation</h1>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">Trigger → condition → action workflows that run on the server, even when nobody has this page open.</p>
+        </div>
+        {canManage && (
+          <div className="flex gap-2">
+            <button type="button" className={button} onClick={() => setTab('templates')}>Browse templates</button>
+            <button type="button" className={primary} onClick={() => openDraft(BLANK_RULE())}><Plus className="h-4 w-4" /> New automation</button>
+          </div>
+        )}
+      </header>
+
+      <nav className="flex gap-1 border-b border-slate-200 dark:border-[#22304A]" role="tablist" aria-label="Automation sections">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+            className={`-mb-px border-b-2 px-3 py-2 text-[13px] font-medium ${tab === t.id ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+            {t.label}
+            {t.id === 'executions' && (stats?.awaiting_approval ?? 0) > 0 && <span className="ml-1.5 rounded-full bg-violet-600 px-1.5 text-[10px] text-white">{stats!.awaiting_approval}</span>}
+          </button>
+        ))}
+      </nav>
+
+      {error && (
+        <div role="alert" className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+          <AlertTriangle className="h-4 w-4" /> {error}
+          <button type="button" className="ml-auto underline" onClick={() => void refresh()}>Retry</button>
+        </div>
+      )}
+
+      {tab === 'overview' && (
+        loading && !data ? (
+          <div className="flex items-center gap-2 p-8 text-[13px] text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading automations…</div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              <Metric icon={Zap} label="Active automations" value={data?.activeRules ?? 0} />
+              <Metric icon={CheckCircle2} label="Succeeded" value={stats?.succeeded ?? 0} tone="text-emerald-600 dark:text-emerald-400" />
+              <Metric icon={XCircle} label="Failed" value={stats?.failed ?? 0} tone={(stats?.failed ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : undefined} />
+              <Metric icon={Clock} label="Waiting / queued" value={(stats?.waiting ?? 0) + (stats?.pending ?? 0) + (stats?.running ?? 0)} />
+              <Metric icon={ShieldCheck} label="Awaiting approval" value={stats?.awaiting_approval ?? 0} tone={(stats?.awaiting_approval ?? 0) > 0 ? 'text-violet-600 dark:text-violet-400' : undefined} />
+              <Metric icon={Activity} label="Success rate" value={stats?.successRate == null ? '—' : `${stats.successRate}%`} hint={stats?.successRate == null ? 'No finished runs yet' : 'Succeeded ÷ (succeeded + failed)'} />
+            </div>
+
+            <div className={card}>
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-3 dark:border-[#22304A]">
+                <div className="relative min-w-[220px] flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-slate-400" aria-hidden />
+                  <input className={`${input} pl-8`} placeholder="Search automations" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search automations" />
+                </div>
+                <select className={`${input} w-auto`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
+                  <option value="">All statuses</option><option value="active">Active</option><option value="paused">Paused</option><option value="draft">Draft</option>
+                </select>
+              </div>
+              {rules.length === 0 ? (
+                <div className="p-10 text-center">
+                  <Workflow className="mx-auto h-8 w-8 text-slate-300" aria-hidden />
+                  <p className="mt-2 text-[14px] font-medium text-slate-700 dark:text-slate-200">{data?.rules.length ? 'No automations match your filters' : 'No automations yet'}</p>
+                  <p className="mt-1 text-[13px] text-slate-500">{canManage ? 'Start from a template or build one from scratch.' : 'An administrator can create automations for this workspace.'}</p>
+                  {canManage && !data?.rules.length && <button type="button" className={`${primary} mt-4`} onClick={() => setTab('templates')}>Browse templates</button>}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[13px]">
+                    <thead className="text-[11px] uppercase tracking-wide text-slate-500">
+                      <tr className="border-b border-slate-100 dark:border-[#22304A]">
+                        <th className="px-4 py-2 font-semibold">Automation</th><th className="px-4 py-2 font-semibold">Trigger</th><th className="px-4 py-2 font-semibold">Status</th>
+                        <th className="px-4 py-2 font-semibold">Version</th><th className="px-4 py-2 font-semibold">Last success</th><th className="px-4 py-2 font-semibold">Next run</th><th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rules.map((r: AutomationRuleSummary) => (
+                        <tr key={r.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 dark:border-[#22304A] dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-2.5"><button type="button" className="font-medium text-slate-800 hover:text-indigo-600 dark:text-slate-100" onClick={() => openRule(r)}>{r.name}</button>
+                            {r.description && <div className="max-w-[320px] truncate text-[12px] text-slate-500">{r.description}</div>}</td>
+                          <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">{labelOf(r.trigger)}</td>
+                          <td className="px-4 py-2.5"><StatusBadge status={r.status} /></td>
+                          <td className="px-4 py-2.5 text-slate-500">{r.publishedVersion ? `v${r.publishedVersion}` : '—'}</td>
+                          <td className="px-4 py-2.5 text-slate-500">{formatDate(r.lastSuccessAt)}</td>
+                          <td className="px-4 py-2.5 text-slate-500">{r.status === 'paused' ? <span className="inline-flex items-center gap-1"><PauseCircle className="h-3.5 w-3.5" /> Paused</span> : formatDate(r.nextRunAt)}</td>
+                          <td className="px-4 py-2.5 text-right"><button type="button" className={button} onClick={() => openRule(r)}>{canManage ? 'Edit' : 'View'}</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            <p className="text-[12px] text-slate-500">
+              Next run shows the next scheduled occurrence or the earliest waiting step. Automations run when the protected scheduler calls <code>/api/automations/dispatch</code>
+              {' '}(locally: <code>npm run cron:dispatch -- --automations</code>).
+            </p>
+          </>
+        )
+      )}
+
+      {tab === 'builder' && (open ? (
+        <AutomationBuilder key={open.key} rule={open.rule} draft={open.draft} canManage={canManage} members={members} webhooks={webhooks} notify={notify}
+          onSaved={(saved) => { setOpen((o) => (o ? { ...o, rule: saved } : o)); void refresh(); }}
+          onDeleted={() => { setOpen(null); setTab('overview'); void refresh(); }}
+          onBack={() => { setTab('overview'); void refresh(); }} />
+      ) : (
+        <div className={`${card} p-10 text-center`}>
+          <Workflow className="mx-auto h-8 w-8 text-slate-300" aria-hidden />
+          <p className="mt-2 text-[14px] font-medium text-slate-700 dark:text-slate-200">Open an automation to edit its workflow</p>
+          <p className="mt-1 text-[13px] text-slate-500">Choose one from Overview, start from a template, or begin with a blank canvas.</p>
+          {canManage && <button type="button" className={`${primary} mt-4`} onClick={() => openDraft(BLANK_RULE())}><Plus className="h-4 w-4" /> Blank automation</button>}
+        </div>
+      ))}
+
+      {tab === 'templates' && <TemplatesGallery canManage={canManage} onUse={useTemplate} />}
+
+      {tab === 'executions' && (
+        <ExecutionsPanel key={execStatus} rules={data?.rules ?? []} canManage={canManage} initialStatus={execStatus} notify={notify} onChanged={() => void refresh()} />
+      )}
+
+      {toast && (
+        <div role="status" aria-live="polite" className={`fixed bottom-5 right-5 z-[120] max-w-sm rounded-lg px-4 py-2.5 text-[13px] text-white shadow-lg ${toast.tone === 'error' ? 'bg-red-600' : 'bg-slate-900 dark:bg-slate-700'}`}>
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
 }

@@ -144,4 +144,11 @@ describe('runGraph', () => {
     expect(h.notify).toHaveBeenCalledOnce();
     expect(h.change_status).not.toHaveBeenCalled();
   });
+  it('an action that may have happened is logged uncertain, never failed', async () => {
+    const h = handlers();
+    h.notify.mockRejectedValueOnce(new ActionError('Send result is uncertain', false, { mayHaveRun: true }));
+    const out = await base(h);
+    expect(out).toMatchObject({ status: 'failed', retryable: false });
+    expect(out.steps.at(-1)).toMatchObject({ nodeId: 'notify', status: 'uncertain' });
+  });
 });

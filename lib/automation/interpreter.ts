@@ -10,15 +10,18 @@ export type ActionHandlers = { [K in ActionType]?: ActionHandler };
 
 /** A failure whose message is safe to show; `retryable` decides backoff vs final failure. */
 export class ActionError extends Error {
-  constructor(message: string, public retryable: boolean) {
+  /** `mayHaveRun`: the side effect may already have happened (e.g. an uncertain send); never re-run it. */
+  public mayHaveRun: boolean;
+  constructor(message: string, public retryable: boolean, options: { mayHaveRun?: boolean } = {}) {
     super(message);
+    this.mayHaveRun = Boolean(options.mayHaveRun);
     this.name = 'ActionError';
   }
 }
 
 export type StepRecord = {
   nodeId: string; nodeType: string;
-  status: 'succeeded' | 'skipped' | 'failed' | 'branch' | 'waiting' | 'awaiting_approval';
+  status: 'succeeded' | 'skipped' | 'failed' | 'uncertain' | 'branch' | 'waiting' | 'awaiting_approval';
   message: string; detail?: unknown;
 };
 export type RunOutcome = {
@@ -96,8 +99,9 @@ export async function runGraph(input: RunInput): Promise<RunOutcome> {
     } catch (error) {
       const known = error instanceof ActionError;
       const message = known ? error.message : 'Step failed unexpectedly';
-      steps.push({ nodeId: node.id, nodeType: node.type, status: 'failed', message });
-      return { status: 'failed', cursor: node.id, retryable: known && error.retryable, error: message, steps };
+      const uncertain = known && error.mayHaveRun;
+      steps.push({ nodeId: node.id, nodeType: node.type, status: uncertain ? 'uncertain' : 'failed', message });
+      return { status: 'failed', cursor: node.id, retryable: known && error.retryable && !uncertain, error: message, steps };
     }
     cursor = nextNodeId(graph, node.id);
   }

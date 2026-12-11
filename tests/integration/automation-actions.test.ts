@@ -103,7 +103,7 @@ describe('send_email', () => {
     m.send.mockRejectedValueOnce(Object.assign(new Error('429'), { code: 'rate_limited' }));
     await expect(h().send_email!(mail, ctx())).rejects.toMatchObject({ retryable: true });
     m.send.mockRejectedValueOnce(new Error('socket hang up'));
-    await expect(h().send_email!(mail, ctx())).rejects.toMatchObject({ retryable: false, message: expect.stringContaining('uncertain') });
+    await expect(h().send_email!(mail, ctx())).rejects.toMatchObject({ retryable: false, mayHaveRun: true, message: expect.stringContaining('uncertain') });
   });
   it('a disconnected mailbox is a final, explained failure', async () => {
     m.sender.mockRejectedValueOnce(new BadRequestError('Connect this mailbox in Integrations'));

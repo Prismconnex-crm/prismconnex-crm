@@ -53,7 +53,7 @@ async function sendMail(ctx: Ctx, provider: NodeConfig<'send_email'>['provider']
   } catch (error) {
     // Same policy as sequence dispatch: only an explicit rate limit is safe to retry.
     if ((error as { code?: string })?.code === 'rate_limited') throw new ActionError('Email provider rate limit; send deferred', true);
-    throw new ActionError("Send result is uncertain. Check the sender's Sent folder. This email will not be retried automatically.", false);
+    throw new ActionError("Send result is uncertain. Check the sender's Sent folder. This email will not be retried automatically.", false, { mayHaveRun: true });
   }
 }
 
