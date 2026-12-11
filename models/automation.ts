@@ -43,23 +43,26 @@ export const CONDITION_FIELDS = [
 export const CONDITION_OPERATORS = [
   'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'not_contains', 'is_empty', 'is_not_empty', 'in',
 ] as const;
-export type ConditionField = (typeof CONDITION_FIELDS)[number];
+/** Engagement facts only Sequence Studio can know (reply detection, task outcome). */
+export const ENGAGEMENT_CONDITION_FIELDS = ['replied', 'lastTask'] as const;
+export type ConditionField = (typeof CONDITION_FIELDS)[number] | (typeof ENGAGEMENT_CONDITION_FIELDS)[number];
 export type ConditionOperator = (typeof CONDITION_OPERATORS)[number];
 
-export const ConditionRuleSchema = z.object({
-  field: z.enum(CONDITION_FIELDS),
-  operator: z.enum(CONDITION_OPERATORS),
-  value: z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.string().max(200)).max(50)]).optional(),
-}).strict();
-export type ConditionRule = z.infer<typeof ConditionRuleSchema>;
+const ruleValue = z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.string().max(200)).max(50)]).optional();
+function conditionRuleSchema(fields: readonly [ConditionField, ...ConditionField[]]) {
+  return z.object({ field: z.enum(fields), operator: z.enum(CONDITION_OPERATORS), value: ruleValue }).strict();
+}
+export const ConditionRuleSchema = conditionRuleSchema(CONDITION_FIELDS);
+export type ConditionRule = { field: ConditionField; operator: ConditionOperator; value?: string | number | boolean | string[] };
 export type ConditionGroup = { combinator: 'and' | 'or'; rules: (ConditionRule | ConditionGroup)[] };
 
-function groupSchema(depth: number): z.ZodType<ConditionGroup> {
-  const member = depth <= 1 ? ConditionRuleSchema : z.union([ConditionRuleSchema, z.lazy(() => groupSchema(depth - 1))]);
-  return z.object({ combinator: z.enum(['and', 'or']), rules: z.array(member).max(20) }).strict() as z.ZodType<ConditionGroup>;
+/** Groups may nest at most three levels deep; `fields` limits what a rule may test. */
+export function conditionGroupSchema(fields: readonly [ConditionField, ...ConditionField[]], depth = 3): z.ZodType<ConditionGroup> {
+  const rule = conditionRuleSchema(fields);
+  const member = depth <= 1 ? rule : z.union([rule, z.lazy(() => conditionGroupSchema(fields, depth - 1))]);
+  return z.object({ combinator: z.enum(['and', 'or']), rules: z.array(member).max(20) }).strict() as unknown as z.ZodType<ConditionGroup>;
 }
-/** Groups may nest at most three levels deep. */
-export const ConditionGroupSchema = groupSchema(3);
+export const ConditionGroupSchema = conditionGroupSchema(CONDITION_FIELDS);
 
 // ─── Node configs ────────────────────────────────────────────────────────────
 

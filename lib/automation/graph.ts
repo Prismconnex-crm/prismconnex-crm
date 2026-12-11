@@ -1,4 +1,9 @@
-import { isTriggerType, type AutomationGraph, type AutomationNode, type TriggerNode } from '@/models/automation';
+import { isTriggerType, type AutomationEdge, type AutomationGraph, type TriggerNode } from '@/models/automation';
+
+/** Any graph the engine can walk: Automation rules and graph sequences. */
+export type GraphNodeLike = { id: string; type: string; position: { x: number; y: number }; config: unknown };
+export type GraphLike = { nodes: GraphNodeLike[]; edges: AutomationEdge[] };
+export type ValidateOptions = { isStart?: (type: string) => boolean; checks?: (graph: GraphLike) => GraphError[] };
 
 export const MAX_NODES = 50;
 export type GraphError = { nodeId?: string; message: string };
@@ -8,12 +13,12 @@ export function triggerOf(graph: AutomationGraph): TriggerNode | null {
   return triggers.length === 1 ? (triggers[0] as TriggerNode) : null;
 }
 
-export function outgoing(graph: AutomationGraph, nodeId: string) {
+export function outgoing(graph: GraphLike, nodeId: string) {
   return graph.edges.filter((e) => e.source === nodeId);
 }
 
 /** Next node from `nodeId`; a condition must pass the branch it took. */
-export function nextNodeId(graph: AutomationGraph, nodeId: string, branch?: 'yes' | 'no'): string | null {
+export function nextNodeId(graph: GraphLike, nodeId: string, branch?: 'yes' | 'no'): string | null {
   const edges = outgoing(graph, nodeId);
   const edge = branch ? edges.find((e) => e.branch === branch) : edges.find((e) => !e.branch) ?? edges[0];
   return edge?.target ?? null;
@@ -23,22 +28,23 @@ export function nextNodeId(graph: AutomationGraph, nodeId: string, branch?: 'yes
  * Structural checks shared by the canvas (inline hints), saving (drafts may be
  * invalid) and activation (must be valid). Config shape is checked by Zod.
  */
-export function validateGraph(graph: AutomationGraph): { valid: boolean; errors: GraphError[] } {
+export function validateGraph(graph: GraphLike, options: ValidateOptions = {}): { valid: boolean; errors: GraphError[] } {
+  const isStart = options.isStart ?? isTriggerType;
   const errors: GraphError[] = [];
-  const byId = new Map<string, AutomationNode>();
+  const byId = new Map<string, GraphNodeLike>();
   for (const node of graph.nodes) {
     if (byId.has(node.id)) errors.push({ nodeId: node.id, message: 'Two steps share the same id' });
     byId.set(node.id, node);
   }
   if (graph.nodes.length > MAX_NODES) errors.push({ message: `A workflow can have at most ${MAX_NODES} steps` });
-  const triggers = graph.nodes.filter((n) => isTriggerType(n.type));
+  const triggers = graph.nodes.filter((n) => isStart(n.type));
   if (triggers.length !== 1) errors.push({ message: 'Exactly one trigger is required' });
 
   for (const edge of graph.edges) {
     if (!byId.has(edge.source) || !byId.has(edge.target)) errors.push({ message: 'A connection points to a missing step' });
     if (edge.source === edge.target) errors.push({ nodeId: edge.source, message: 'A step cannot connect to itself' });
     const target = byId.get(edge.target);
-    if (target && isTriggerType(target.type)) errors.push({ nodeId: target.id, message: 'Nothing can connect into the trigger' });
+    if (target && isStart(target.type)) errors.push({ nodeId: target.id, message: 'Nothing can connect into the trigger' });
   }
 
   for (const node of graph.nodes) {
@@ -54,15 +60,7 @@ export function validateGraph(graph: AutomationGraph): { valid: boolean; errors:
     }
   }
 
-  // Settings a draft may leave blank but an active rule needs.
-  for (const node of graph.nodes) {
-    const c = node.config as { endpointId?: string; mode?: string; recipient?: string; assignee?: string; userId?: string };
-    if (node.type === 'webhook' && !c.endpointId) errors.push({ nodeId: node.id, message: 'Choose a webhook endpoint' });
-    const needsUser = (node.type === 'assign_lead' && c.mode === 'user')
-      || ((node.type === 'notify' || node.type === 'internal_email') && c.recipient === 'user')
-      || (node.type === 'create_task' && c.assignee === 'user');
-    if (needsUser && !c.userId) errors.push({ nodeId: node.id, message: 'Choose a team member' });
-  }
+  errors.push(...(options.checks ?? automationChecks)(graph));
 
   // Cycle detection (white/grey/black DFS) from every node, so loops in
   // unreachable islands are reported too.
@@ -93,6 +91,21 @@ export function validateGraph(graph: AutomationGraph): { valid: boolean; errors:
     if (outgoing(graph, triggers[0].id).length === 0 && graph.nodes.length === 1) errors.push({ nodeId: triggers[0].id, message: 'Add at least one step after the trigger' });
   }
   return { valid: errors.length === 0, errors };
+}
+
+/** Settings a draft may leave blank but an active rule needs. */
+function automationChecks(graph: GraphLike): GraphError[] {
+  const errors: GraphError[] = [];
+  for (const node of graph.nodes) {
+    const c = node.config as { endpointId?: string; mode?: string; recipient?: string; assignee?: string; userId?: string; sequenceId?: string };
+    if (node.type === 'webhook' && !c.endpointId) errors.push({ nodeId: node.id, message: 'Choose a webhook endpoint' });
+    if ((node.type === 'enroll_sequence' || node.type === 'remove_from_sequence') && !c.sequenceId) errors.push({ nodeId: node.id, message: 'Choose a sequence' });
+    const needsUser = (node.type === 'assign_lead' && c.mode === 'user')
+      || ((node.type === 'notify' || node.type === 'internal_email') && c.recipient === 'user')
+      || (node.type === 'create_task' && c.assignee === 'user');
+    if (needsUser && !c.userId) errors.push({ nodeId: node.id, message: 'Choose a team member' });
+  }
+  return errors;
 }
 
 export function automationSchemaMissing(error: unknown) {

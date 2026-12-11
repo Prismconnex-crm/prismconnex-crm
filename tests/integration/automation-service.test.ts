@@ -165,7 +165,7 @@ describe('dispatch', () => {
   });
 
   it('a publisher who is no longer an administrator cannot keep acting through the rule', async () => {
-    m.repo.publisherTenant.mockResolvedValueOnce({ ...admin, role: 'SALES_REP' });
+    m.repo.publisherTenant.mockResolvedValueOnce({ ...(admin as object), role: 'SALES_REP' } as never);
     m.repo.claim.mockResolvedValueOnce(claim()).mockResolvedValueOnce(null);
     await S.dispatch();
     expect(m.handlers.notify).not.toHaveBeenCalled();
