@@ -160,6 +160,7 @@ model Workspace {
   exports     ExportJob[]
   audits      AuditLog[]
   automationRules AutomationRule[]
+  scheduledJobs   ScheduledJob[]
   enrollments SequenceEnrollment[]
   emailEvents EmailEvent[]
   savedCompanies SavedCompany[]
@@ -281,41 +282,100 @@ model Referral {
   @@index([workspaceId, createdAt])
 }
 
+/// Automation engine (migration 20261211200000_automation_engine), accessed
+/// through raw SQL in repositories/automation.repository.ts. `graph` is the
+/// working copy; executions run the pinned AutomationRuleVersion.
 model AutomationRule {
-  id          String @id
-  workspaceId String
-  name        String
-  trigger     String
-  status      String @default("draft")
-  conditions  Json @default("{}")
-  revision    Int @default(1)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @default(now())
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  runs        AutomationRun[]
-  @@unique([workspaceId, trigger])
+  id               String   @id
+  workspaceId      String
+  name             String
+  description      String?
+  status           String   @default("draft")
+  trigger          String
+  graph            Json
+  reentry          Json     @default("{\"mode\":\"once\"}")
+  meta             Json     @default("{}")
+  publishedVersion Int?
+  publishedById    String?
+  createdById      String?
+  revision         Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now())
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions         AutomationRuleVersion[]
+  executions       AutomationExecution[]
   @@unique([id, workspaceId])
+  @@index([workspaceId, trigger, status], map: "AutomationRule_workspace_trigger_status_idx")
 }
 
-model AutomationRun {
-  id           String @id
-  workspaceId  String
-  ruleId       String
-  ruleName     String
-  ruleRevision Int
-  eventKey     String
-  leadId       String
-  lead         Json
-  status       String @default("pending")
-  attempts     Int @default(0)
-  result       String?
-  leaseUntil   DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @default(now())
-  rule         AutomationRule @relation(fields: [ruleId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
-  @@unique([workspaceId, eventKey])
-  @@index([status, updatedAt], map: "AutomationRun_dispatch_idx")
-  @@index([workspaceId, createdAt], map: "AutomationRun_workspace_created_idx")
+model AutomationRuleVersion {
+  ruleId      String
+  version     Int
+  graph       Json
+  createdById String?
+  createdAt   DateTime @default(now())
+  rule        AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  @@id([ruleId, version])
+}
+
+model AutomationExecution {
+  id          String    @id
+  workspaceId String
+  ruleId      String
+  version     Int
+  eventKey    String
+  leadId      String
+  payload     Json
+  status      String    @default("pending")
+  cursor      String?
+  resumeAt    DateTime?
+  attempts    Int       @default(0)
+  retryable   Boolean   @default(false)
+  approvals   Json      @default("[]")
+  depth       Int       @default(0)
+  causedBy    Json?
+  error       String?
+  leaseUntil  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now())
+  rule        AutomationRule @relation(fields: [ruleId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  logs        AutomationExecutionLog[]
+  @@unique([workspaceId, ruleId, eventKey], map: "AutomationExecution_workspace_rule_event_key")
+  @@index([status, resumeAt], map: "AutomationExecution_dispatch_idx")
+  @@index([workspaceId, createdAt(sort: Desc)], map: "AutomationExecution_workspace_created_idx")
+  @@index([ruleId, status], map: "AutomationExecution_rule_idx")
+}
+
+model AutomationExecutionLog {
+  id          String   @id
+  executionId String
+  nodeId      String
+  nodeType    String
+  status      String
+  message     String?
+  detail      Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  execution   AutomationExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  @@unique([executionId, nodeId], map: "AutomationExecutionLog_execution_node_key")
+}
+
+/// Durable timers (schedule-trigger occurrences today; sequences from slice 3).
+model ScheduledJob {
+  id          String    @id
+  workspaceId String
+  kind        String
+  runAt       DateTime
+  dedupeKey   String    @unique
+  payload     Json      @default("{}")
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  leaseUntil  DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([status, runAt])
 }
 
 model AuditLog {
@@ -742,9 +802,15 @@ model Task {
   dueAt       DateTime?
   completed   Boolean   @default(false)
   createdAt   DateTime  @default(now())
+  /// Lead this task follows up (automation-created tasks); nullable, no FK.
+  leadId      String?
+  /// "automation" for engine-created tasks.
+  source      String?
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   owner     User?     @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, leadId], map: "Task_workspace_lead_idx")
 }
 
 model ImportJob {
