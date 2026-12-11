@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Copy, GitBranch, ListOrdered, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { BLANK_SEQUENCE_GRAPH, SEQUENCE_TEMPLATE_GRAPH, linearToGraph } from '@/lib/sequences/graph';
+import type { SequenceGraph } from '@/models/sequence-graph';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { SequenceSetup, type SequenceSetupStatus } from '@/components/sequences/sequence-setup';
 import type {
@@ -19,6 +22,12 @@ type Index = {
   role: string;
   dispatcherEnabled: boolean;
 };
+// React Flow needs the browser; load the conditional builder on the client only.
+const SequenceGraphEditor = dynamic(() => import('@/components/sequences/sequence-graph-editor').then((m) => m.SequenceGraphEditor), {
+  ssr: false,
+  loading: () => <p className="p-6 text-sm text-slate-500">Loading the sequence builder…</p>,
+});
+const isGraph = (sequence: SequenceRecord) => (sequence.config as { mode?: string } | null)?.mode === 'graph';
 type Preview = { recipient: RecipientSnapshot; steps: { subject: string; body: string }[] }[];
 const tabs = ['Overview', 'Steps', 'Recipients', 'Activity', 'Settings'] as const;
 const names = { gmail: 'Gmail', outlook: 'Outlook Mail', microsoft365: 'Microsoft 365' };
@@ -81,6 +90,8 @@ export function SequenceSection() {
   const [preview, setPreview] = useState<Preview | null>(null),
     [previewIndex, setPreviewIndex] = useState(0),
     [reviewLaunch, setReviewLaunch] = useState(false);
+  const [graphId, setGraphId] = useState<string | null>(null),
+    [chooser, setChooser] = useState(false);
   const canManage = index?.role === 'ADMIN' || index?.role === 'SALES_REP';
   const own = !detail || detail.sequence.config.ownerId === index?.userId;
   const editable = Boolean(canManage && own && (!detail || detail.sequence.status === 'draft'));
@@ -194,6 +205,23 @@ export function SequenceSection() {
     setPreviewIndex(0);
     setReviewLaunch(launch);
   }
+  async function createGraph(graph: SequenceGraph, name: string, from?: SequenceDraft) {
+    const base = from ?? blank();
+    setChooser(false);
+    const created = await api<SequenceRecord>('/api/sequences/graph', {
+      method: 'POST',
+      body: JSON.stringify({
+        mode: 'graph', name, provider: base.provider, eventName: base.eventName, timezone: base.timezone,
+        startHour: base.startHour, endHour: base.endHour, weekdays: base.weekdays, dailyLimit: base.dailyLimit,
+        graph, recipients: from?.recipients ?? [],
+      }),
+    });
+    await refreshIndex();
+    setDetail(null);
+    setDirty(false);
+    setGraphId(created.id);
+    if (from) setNotice('Created a conditional copy. The original simple sequence is unchanged.');
+  }
   async function deleteSequence() {
     if (!detail) return;
     const id = detail.sequence.id;
@@ -235,11 +263,8 @@ export function SequenceSection() {
             disabled={busy || !canManage}
             onClick={() => {
               if (discardOkay()) {
-                setDetail(null);
-                setDraft(blank());
-                setDirty(false);
-                setTab('Steps');
                 setError('');
+                setChooser(true);
               }
             }}
           >
@@ -264,7 +289,7 @@ export function SequenceSection() {
           {notice}
         </div>
       )}
-      <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />
+      {!graphId && <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />}
       {index && !index.dispatcherEnabled && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
           Scheduled sending is not enabled yet. You can save drafts, preview messages, and send a
@@ -286,19 +311,38 @@ export function SequenceSection() {
                   key={sequence.id}
                   disabled={busy}
                   onClick={() => {
-                    if (discardOkay()) void run(() => load(sequence.id));
+                    if (!discardOkay()) return;
+                    if (isGraph(sequence)) {
+                      setDetail(null);
+                      setDirty(false);
+                      setGraphId(sequence.id);
+                    } else {
+                      setGraphId(null);
+                      void run(() => load(sequence.id));
+                    }
                   }}
-                  className={`w-full rounded-xl border p-3 text-left ${detail?.sequence.id === sequence.id ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                  className={`w-full rounded-xl border p-3 text-left ${detail?.sequence.id === sequence.id || graphId === sequence.id ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                 >
                   <span className="block truncate text-sm font-semibold">{sequence.name}</span>
                   <span className="mt-1 block text-xs capitalize text-slate-500">
                     {sequence.status} · {names[sequence.config.provider]}
+                    {isGraph(sequence) && ' · conditional'}
                   </span>
                 </button>
               ))}
             </div>
           )}
         </aside>
+        {graphId ? (
+          <main className="min-w-0">
+            <SequenceGraphEditor
+              key={graphId} id={graphId} senders={index?.senders ?? []} dispatcherEnabled={Boolean(index?.dispatcherEnabled)}
+              onBack={() => { setGraphId(null); setDraft(blank()); setTab('Overview'); }}
+              onChanged={() => void refreshIndex().catch(() => undefined)}
+              onOpen={(id) => setGraphId(id)}
+            />
+          </main>
+        ) : (
         <main className="min-w-0 space-y-4">
           <div className={panel}>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -320,6 +364,17 @@ export function SequenceSection() {
                   <button className={primary} disabled={busy} onClick={() => void run(save)}>
                     <Save size={15} />
                     Save draft
+                  </button>
+                )}
+                {editable && detail && (
+                  <button
+                    className={button}
+                    disabled={busy}
+                    title="Creates a conditional copy you can branch; this simple sequence stays as it is"
+                    onClick={() => void run(() => createGraph(linearToGraph(draft.steps), `${draft.name.slice(0, 100)} (conditional)`, draft))}
+                  >
+                    <GitBranch size={15} />
+                    Make conditional
                   </button>
                 )}
                 {detail && own && canManage && (
@@ -810,6 +865,7 @@ export function SequenceSection() {
             </div>
           )}
         </main>
+        )}
       </div>
       {preview && (
         <Dialog
@@ -888,6 +944,29 @@ export function SequenceSection() {
           </DialogContent>
         </Dialog>
       )}
+      <Dialog open={chooser} onOpenChange={setChooser}>
+        <DialogContent className="max-w-lg bg-white text-slate-800 dark:bg-[#111B2E] dark:text-slate-100">
+          <DialogTitle>New sequence</DialogTitle>
+          <DialogDescription>Choose how this sequence decides what happens next.</DialogDescription>
+          <div className="mt-2 space-y-2">
+            <button className="w-full rounded-xl border border-indigo-300 p-4 text-left hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-500/50 dark:hover:bg-indigo-950/30" disabled={busy}
+              onClick={() => void run(() => createGraph(SEQUENCE_TEMPLATE_GRAPH(), 'Event follow-up'))}>
+              <span className="flex items-center gap-2 font-semibold"><GitBranch size={16} /> Conditional, from the recommended template <span className="rounded bg-indigo-100 px-1.5 text-[11px] text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">Recommended</span></span>
+              <span className="mt-1 block text-sm text-slate-500">Email, wait, branch on reply, a call task with a done/overdue branch, then a final email or LinkedIn touch.</span>
+            </button>
+            <button className="w-full rounded-xl border border-slate-200 p-4 text-left hover:bg-slate-50 disabled:opacity-50 dark:border-[#334155] dark:hover:bg-slate-800/40" disabled={busy}
+              onClick={() => void run(() => createGraph(BLANK_SEQUENCE_GRAPH(), 'Untitled sequence'))}>
+              <span className="flex items-center gap-2 font-semibold"><GitBranch size={16} /> Conditional, blank canvas</span>
+              <span className="mt-1 block text-sm text-slate-500">Build your own flow with if/else branches, waits, emails and tasks.</span>
+            </button>
+            <button className="w-full rounded-xl border border-slate-200 p-4 text-left hover:bg-slate-50 disabled:opacity-50 dark:border-[#334155] dark:hover:bg-slate-800/40" disabled={busy}
+              onClick={() => { setChooser(false); setGraphId(null); setDetail(null); setDraft(blank()); setDirty(false); setTab('Steps'); }}>
+              <span className="flex items-center gap-2 font-semibold"><ListOrdered size={16} /> Simple email list</span>
+              <span className="mt-1 block text-sm text-slate-500">The original step-by-step emails, stopping when someone replies.</span>
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

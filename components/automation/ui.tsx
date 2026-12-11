@@ -11,14 +11,14 @@ export const input = 'w-full rounded-lg border border-slate-200 bg-white px-2.5 
 export const label = 'mb-1 block text-[12px] font-medium text-slate-600 dark:text-slate-400';
 
 export class RequestError extends Error {
-  constructor(message: string, public status: number, public setupRequired = false) { super(message); }
+  constructor(message: string, public status: number, public setupRequired = false, public details?: unknown) { super(message); }
 }
 
 export async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: 'no-store', ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new RequestError(data?.error?.message || 'Something went wrong. Please try again.', response.status, Boolean(data?.error?.details?.setupRequired));
+    throw new RequestError(data?.error?.message || 'Something went wrong. Please try again.', response.status, Boolean(data?.error?.details?.setupRequired), data?.error?.details);
   }
   return data as T;
 }
