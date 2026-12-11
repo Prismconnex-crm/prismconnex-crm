@@ -1,8 +1,42 @@
--- Automation engine (replaces the never-applied 20261208120000_automation_rules).
--- Additive only: new tables plus two nullable columns on "Task".
+-- Automation engine (replaces the v1 migration 20261208120000_automation_rules).
+-- Its v1 tables were created on the shared database outside Prisma's history, so
+-- they are first renamed to "AutomationRuleV1"/"AutomationRunV1" with their rows
+-- and indexes kept (nothing is dropped or deleted). After that: new tables plus
+-- two nullable columns on "Task".
 -- Apply only after administrator approval: npx prisma migrate deploy
 -- Trigger and node types are validated in the application (models/automation.ts)
 -- so an older build sharing this database is never broken by a new type.
+
+DO $$
+DECLARE
+  r record;
+  renamed text;
+BEGIN
+  -- Only a v1-shaped table (no "graph" column) is moved aside.
+  IF to_regclass('public."AutomationRule"') IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'AutomationRule' AND column_name = 'graph'
+  ) THEN
+    ALTER TABLE "AutomationRule" RENAME TO "AutomationRuleV1";
+  END IF;
+  IF to_regclass('public."AutomationRun"') IS NOT NULL THEN
+    ALTER TABLE "AutomationRun" RENAME TO "AutomationRunV1";
+  END IF;
+  -- Index (and index-backed constraint) names are schema-wide, so they move too.
+  FOR r IN
+    SELECT i.relname AS idx, t.relname AS tbl
+    FROM pg_index x
+    JOIN pg_class i ON i.oid = x.indexrelid
+    JOIN pg_class t ON t.oid = x.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public' AND t.relname IN ('AutomationRuleV1', 'AutomationRunV1')
+  LOOP
+    renamed := left(replace(r.idx, left(r.tbl, length(r.tbl) - 2), r.tbl), 63);
+    IF renamed <> r.idx AND r.idx NOT LIKE r.tbl || '%' THEN
+      EXECUTE format('ALTER INDEX %I RENAME TO %I', r.idx, renamed);
+    END IF;
+  END LOOP;
+END $$;
 
 CREATE TABLE "AutomationRule" (
   "id" TEXT PRIMARY KEY,

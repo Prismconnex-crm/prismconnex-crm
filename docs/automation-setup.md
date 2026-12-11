@@ -6,7 +6,7 @@ Design: `docs/superpowers/specs/2026-12-11-automation-builder-design.md`. Plan: 
 
 ## 1. Apply the database migration (needs administrator approval)
 
-The engine needs migration `prisma/migrations/20261211200000_automation_engine/migration.sql`. It replaces the earlier, never-applied `20261208120000_automation_rules`. It is **additive only**:
+The engine needs migration `prisma/migrations/20261211200000_automation_engine/migration.sql`. It replaces the v1 `20261208120000_automation_rules`, whose tables were created on the shared database without a Prisma history entry. It first renames those v1 tables to `AutomationRuleV1` and `AutomationRunV1` (their rows and indexes are kept; nothing is dropped), then is **additive only**:
 
 - new tables `AutomationRule`, `AutomationRuleVersion`, `AutomationExecution`, `AutomationExecutionLog` and `ScheduledJob`, with RLS enabled and anon/authenticated access revoked;
 - two nullable columns on `"Task"` (`leadId`, `source`) and one index.
