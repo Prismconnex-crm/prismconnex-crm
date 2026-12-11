@@ -164,6 +164,14 @@ describe('dispatch', () => {
     expect(m.repo.finish).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ status: 'skipped', error: expect.stringContaining('publisher') }));
   });
 
+  it('a publisher who is no longer an administrator cannot keep acting through the rule', async () => {
+    m.repo.publisherTenant.mockResolvedValueOnce({ ...admin, role: 'SALES_REP' });
+    m.repo.claim.mockResolvedValueOnce(claim()).mockResolvedValueOnce(null);
+    await S.dispatch();
+    expect(m.handlers.notify).not.toHaveBeenCalled();
+    expect(m.repo.finish).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ status: 'skipped', error: expect.stringContaining('administrator') }));
+  });
+
   it('awaiting approval notifies the publisher', async () => {
     const gated: AutomationGraph = {
       nodes: [graph.nodes[0], { id: 'mail', type: 'send_email', position: p, config: { provider: 'gmail', subject: 's', body: 'b', requireApproval: true } }],

@@ -264,6 +264,8 @@ export class AutomationService {
       if (!published || !trigger) return await finish({ status: 'failed', cursor: execution.cursor, error: 'The workflow version for this run is missing' });
       const tenant = await Repo.publisherTenant(execution.workspaceId, rule.publishedById ?? rule.createdById);
       if (!tenant) return await finish({ status: 'skipped', cursor: execution.cursor, error: 'The rule publisher is no longer a workspace member. Republish the automation.' });
+      // Actions run with the publisher's identity and mailbox; a demoted publisher must not keep that power.
+      if (tenant.role !== Role.ADMIN) return await finish({ status: 'skipped', cursor: execution.cursor, error: 'The rule publisher is no longer an administrator. An administrator must republish the automation.' });
       const lead = await Repo.currentLead(execution.workspaceId, execution.leadId);
       if (!lead) return await finish({ status: 'skipped', cursor: execution.cursor, error: 'Lead no longer exists' });
 
