@@ -22,9 +22,8 @@ import { authorize, Role } from "@/lib/rbac/authorize";
 import { WebhookService } from "@/services/webhook.service";
 import { NotificationService } from "@/services/notification.service";
 import { AutomationService } from "@/services/automation.service";
-import type { CausedBy } from "@/models/automation";
-import { eventKey, previewNotification } from "@/lib/automation/rules";
-import type { AutomationLead } from "@/models/automation";
+import type { AutomationEvent, CausedBy, EngineLead, TriggerType } from "@/models/automation";
+import { legacyEventKey, legacyNotification, type LegacyTrigger } from "@/lib/automation/legacy-alerts";
 
 type Person = { id: string; name: string | null; email: string } | null;
 
@@ -62,6 +61,16 @@ function toNoteDTO(note: { id: string; body: string; createdAt: Date; author: Pe
         body: note.body,
         createdAt: note.createdAt.toISOString(),
         author: toPersonRef(note.author),
+    };
+}
+
+function toEngineLead(lead: LeadRow): EngineLead {
+    return {
+        id: lead.id, workspaceId: lead.workspaceId, fullName: lead.fullName, email: lead.email, phone: lead.phone,
+        jobTitle: lead.jobTitle, companyName: lead.companyName, country: null,
+        ownerId: lead.ownerId, ownerName: lead.owner?.name ?? lead.owner?.email ?? null,
+        status: lead.status, source: lead.source, score: lead.score,
+        nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null, updatedAt: lead.updatedAt.toISOString(),
     };
 }
 
@@ -140,7 +149,8 @@ export class LeadService {
 
         await AuditService.log(this.tenant.workspaceId, this.tenant.userId, "LEAD", lead.id, "CREATE");
         const dto = toLeadDTO(lead);
-        if (ownerId) await this.leadAlert('lead.created', lead);
+        const created = await this.emit('lead.created', lead);
+        if (ownerId) await this.leadAlert('lead.created', lead, created);
         await WebhookService.publish(this.tenant, "lead.created", dto);
         return dto;
     }
@@ -184,7 +194,13 @@ export class LeadService {
                 owner: dto.owner,
                 lead: dto,
             });
-            if (updated.ownerId) await this.leadAlert('lead.assigned', updated);
+        }
+        const previous = { status: existing.status, score: existing.score, ownerId: existing.ownerId };
+        if (statusChanged) await this.emit('lead.status_changed', updated, { previous });
+        if (data.score !== undefined && data.score !== existing.score) await this.emit('lead.score_changed', updated, { previous });
+        if (ownerChanged) {
+            const owned = await this.emit('lead.assigned', updated, { previous });
+            if (updated.ownerId) await this.leadAlert('lead.assigned', updated, owned);
         }
         return dto;
     }
@@ -260,6 +276,7 @@ export class LeadService {
             status: "CONVERTED",
         });
         await WebhookService.publish(this.tenant, "deal.created", deal);
+        await this.emit('deal.created', { ...lead, status: "CONVERTED" }, { previous: { status: lead.status }, dealId: deal.id });
         return deal;
     }
 
@@ -294,14 +311,28 @@ export class LeadService {
         return AuditService.log(this.tenant.workspaceId, this.tenant.userId, "LEAD", entityId, action);
     }
 
-    private async leadAlert(trigger: 'lead.created' | 'lead.assigned', lead: LeadRow) {
-        const snapshot: AutomationLead = {
-            id: lead.id, workspaceId: lead.workspaceId, fullName: lead.fullName, ownerId: lead.ownerId,
-            status: lead.status, source: lead.source, nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
-            updatedAt: lead.updatedAt.toISOString(),
-        };
-        if (await AutomationService.handleLeadEvent(trigger, snapshot)) return;
-        await this.notify({ ...previewNotification({ trigger }, snapshot), recipientId: lead.ownerId!, eventKey: eventKey(trigger, snapshot) });
+    /**
+     * Hands the change to the automation engine. Never throws: a lead save must
+     * not fail because automation is unavailable. Returns whether a configured
+     * rule owns this trigger (which suppresses the legacy default alert).
+     */
+    private async emit(trigger: TriggerType, lead: LeadRow, extra: Pick<AutomationEvent, 'previous' | 'dealId'> = {}): Promise<boolean> {
+        try {
+            const result = await AutomationService.emit({
+                workspaceId: lead.workspaceId, trigger, lead: toEngineLead(lead),
+                occurredAt: new Date().toISOString(), causedBy: this.automation, ...extra,
+            });
+            return result.owned;
+        } catch (error) {
+            console.warn("[automation] lead event was not queued", error instanceof Error ? error.name : "unknown");
+            return false;
+        }
+    }
+
+    private async leadAlert(trigger: LegacyTrigger, lead: LeadRow, owned: boolean) {
+        if (owned || !lead.ownerId) return;
+        const snapshot = { id: lead.id, fullName: lead.fullName, ownerId: lead.ownerId, updatedAt: lead.updatedAt.toISOString() };
+        await this.notify({ ...legacyNotification(trigger, snapshot), recipientId: lead.ownerId, eventKey: legacyEventKey(trigger, snapshot) });
     }
 
     private notify(input: Parameters<typeof NotificationService.create>[1]) {
