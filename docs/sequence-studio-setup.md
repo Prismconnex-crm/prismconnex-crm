@@ -51,3 +51,25 @@ A conditional sequence is a graph stored in `Sequence.config` with `mode: "graph
 **Database.** Migration `20261211230000_conditional_sequences` (additive: new columns on `SequenceRecipient`, new tables `SequenceVersion` and `SequenceStepLog`, RLS on). Until it is applied the conditional builder answers "setup required" and simple sequences are unaffected.
 
 **Scheduler.** No new job: `POST /api/sequences/dispatch` (every minute, `CRON_SECRET`) alternates simple and conditional recipients. Routes: `/api/sequences/graph` (create), `/api/sequences/graph/[id]` (get/save/delete), `/actions`, `/recipients` (enroll, retry/skip/stop), `/history?recipientId=`.
+
+## Sequence Studio v2 (dashboard, templates, AI, events, analytics)
+
+Spec: the 2026-12-12 upgrade request. It builds on the graph engine above; only one new table and one index are added.
+
+**Database** — migration `20261212120000_sequence_studio_v2` (additive): `SequenceSchedulerHeartbeat` (scheduler health; RLS on, anon/authenticated revoked) and index `SequenceRecipient_sequence_updated_idx`. Everything else lives in existing JSON/text columns: sequence status `archived` (+ `config.archivedFrom`), recipient status `paused`, `config.pauseReason`, the new settings and step types. Apply only after `npx prisma migrate status` review and owner approval: `npx prisma migrate deploy`. Until it is applied the dashboard shows scheduler health as "unknown"; everything else works.
+
+**Environment**
+- `SEQUENCES_ENABLED="true"` + `CRON_SECRET` + the every-minute scheduler (unchanged).
+- `APP_URL` + `SEQUENCE_UNSUBSCRIBE_SECRET` (32+ chars) — signed one-click unsubscribe links and `List-Unsubscribe` headers (Gmail). Without them emails carry a "reply to stop" line.
+- `ANTHROPIC_API_KEY` (optional `SEQUENCES_AI_MODEL`, default `claude-opus-5-5`) — "Generate with AI" drafts. Hidden/disabled when unset. Only the user's brief is sent, never recipient data.
+- No new OAuth scopes: reply, out-of-office and bounce checks use the existing Gmail read / Outlook Mail.Read scopes; sending uses the existing send scopes.
+
+**What runs on every send** (`services/sequence-graph-runner.ts`): mailbox still connected and unchanged (else the whole sequence pauses with a reason and the recipient waits — nothing sent); suppression list; stop rules (meeting booked from the connected calendar, Gmail hard bounce → stop/suppress, reply / out-of-office per policy); send window, shared daily limit, minimum gap. Provider auth errors pause the sequence; `rate_limited` backs off 1/5/30 min; any other provider error is *uncertain* → review, never resent.
+
+**Signals are never guessed**: bounces are read only from Gmail (Outlook → unknown, never "bounced"); delivery rate is not shown (providers confirm acceptance only); positive-reply sentiment and link clicks are not tracked.
+
+**Event sequences**: `config.event {slug, name, date}`; event-relative waits (`{mode:'event', offsetDays, hour}`) are resolved at run time in the sequence timezone, so changing the date moves every waiting recipient. A point already passed continues at once.
+
+**Automation**: triggers `sequence.replied`, `sequence.meeting_booked`, `sequence.completed` (optionally scoped to one sequence), emitted for lead recipients with an occurrence key per enrollment (no duplicates; loop guard applies). Existing actions enroll/remove leads.
+
+**Local verification**: `npm run dev`, `npm run cron:dispatch`, open /app/sequences. Use "Send test to myself" (goes only to your sign-in address) and the Preview dialog (email per person, A/B, missing variables; path simulation with assumed outcomes). Tests: `npx vitest run tests/integration/sequence-studio-v2.test.ts tests/integration/sequence-graph-runner.test.ts` — providers and DB are mocked.
