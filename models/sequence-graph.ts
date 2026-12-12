@@ -5,11 +5,13 @@ import { SequenceProviderSchema } from '@/models/sequence';
 // ─── Step catalogue ──────────────────────────────────────────────────────────
 
 export const SEQUENCE_START = 'sequence.start' as const;
-export const SEQUENCE_ACTION_TYPES = ['send_email', 'call_task', 'linkedin_task', 'internal_task'] as const;
+export const SEQUENCE_ACTION_TYPES = [
+  'send_email', 'manual_email_task', 'call_task', 'linkedin_task', 'meeting_task', 'internal_task', 'notify',
+] as const;
 export const SEQUENCE_NODE_TYPES = [SEQUENCE_START, 'condition', 'delay', ...SEQUENCE_ACTION_TYPES, 'stop'] as const;
 /** Shown disabled in the palette; needs opt-in click tracking (not built). */
 export const FUTURE_SEQUENCE_NODE_TYPES = ['clicked_link'] as const;
-export const TASK_NODE_TYPES = ['call_task', 'linkedin_task', 'internal_task'] as const;
+export const TASK_NODE_TYPES = ['manual_email_task', 'call_task', 'linkedin_task', 'meeting_task', 'internal_task'] as const;
 export type SequenceNodeType = (typeof SEQUENCE_NODE_TYPES)[number];
 export type SequenceActionType = (typeof SEQUENCE_ACTION_TYPES)[number];
 export type TaskNodeType = (typeof TASK_NODE_TYPES)[number];
@@ -30,18 +32,44 @@ const TaskConfigSchema = z.object({
   fallbacks,
 }).strict();
 
+const subject = text(500).regex(/^[^\r\n\x00]*$/, 'Subject must be a single line');
+/**
+ * A wait is a duration, or (event sequences) a point relative to the event's
+ * start date: offsetDays -14 is two weeks before, 2 is two days after, sent
+ * from `hour` in the sequence's timezone. Event-relative waits read the event
+ * date at run time, so a moved event moves every pending wait with it.
+ */
+const DelaySchema = z.union([
+  z.object({ amount: z.number().int().min(1).max(365), unit: z.enum(['minutes', 'hours', 'days']) }).strict(),
+  z.object({
+    mode: z.literal('event'), offsetDays: z.number().int().min(-365).max(365), hour: z.number().int().min(0).max(23),
+    amount: z.number().int().min(1).max(365).optional(), unit: z.enum(['minutes', 'hours', 'days']).optional(),
+  }).strict(),
+]);
+
 export const SEQUENCE_NODE_CONFIG_SCHEMAS = {
   [SEQUENCE_START]: z.object({}).strict(),
   condition: SequenceConditionSchema,
-  delay: z.object({ amount: z.number().int().min(1).max(365), unit: z.enum(['minutes', 'hours', 'days']) }).strict(),
+  delay: DelaySchema,
   send_email: z.object({
-    subject: text(500).regex(/^[^\r\n\x00]*$/, 'Subject must be a single line'),
+    subject,
+    /** Light markup: **bold**, *italic*, [text](https://…) and "- " bullets (lib/sequences/email-format.ts). */
     body: text(40000),
     fallbacks,
+    /** Optional B variant; each recipient gets A or B by a stable hash, recorded in the step log. */
+    variantB: z.object({ subject, body: text(40000) }).strict().optional(),
   }).strict(),
+  manual_email_task: TaskConfigSchema,
   call_task: TaskConfigSchema,
   linkedin_task: TaskConfigSchema,
+  meeting_task: TaskConfigSchema,
   internal_task: TaskConfigSchema,
+  notify: z.object({
+    message: text(300),
+    recipient: z.enum(['owner', 'user']),
+    userId: z.string().min(1).max(200).optional(),
+    fallbacks,
+  }).strict(),
   stop: z.object({}).strict(),
 } as const;
 
@@ -77,6 +105,16 @@ export const SequenceGraphSettingsSchema = z.object({
   reenroll: ReenrollSchema.default({ mode: 'never' }),
   /** Skip people already active in another sequence of this workspace. */
   exclusive: z.boolean().default(true),
+  /** Stop when a meeting with the person appears on the workspace calendar after they enrolled. */
+  stopOnMeeting: z.boolean().default(true),
+  /** A detected hard bounce (Gmail only) stops the person; 'suppress' also blocks the address workspace-wide. */
+  bounce: z.enum(['stop', 'suppress']).default('suppress'),
+  /** Out-of-office replies: 'stop' treats them as a reply (the safe default); 'continue' keeps following up. */
+  autoReplies: z.enum(['stop', 'continue']).default('stop'),
+  /** Adds a one-click unsubscribe link when the server is configured for it. */
+  unsubscribeLink: z.boolean().default(true),
+  notifyOnReply: z.boolean().default(true),
+  notifyOnReview: z.boolean().default(true),
 });
 export type SequenceGraphSettings = z.infer<typeof SequenceGraphSettingsSchema>;
 
@@ -94,6 +132,17 @@ export const GraphSequenceDraftSchema = z.object({
   endHour: z.number().int().min(1).max(24),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
   dailyLimit: z.number().int().min(1).max(500),
+  /** Minimum minutes between two emails from this sequence (spreads sends out). */
+  minGapMinutes: z.number().int().min(0).max(240).default(0),
+  senderName: z.string().trim().max(100).regex(/^[^\r\n\x00"<>]*$/, 'Sender name cannot contain quotes or angle brackets').default(''),
+  replyTo: z.union([z.literal(''), z.string().trim().email().max(254)]).default(''),
+  meetingLink: z.union([z.literal(''), z.string().trim().url().max(500).refine((v) => /^https:\/\//i.test(v), 'Use an https:// link')]).default(''),
+  /** Event sequences: the Find Shows event and the exact start date its waits count from. */
+  event: z.object({
+    slug: z.string().trim().min(1).max(200),
+    name: z.string().trim().min(1).max(200),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a YYYY-MM-DD event date'),
+  }).strict().nullable().default(null),
   graph: SequenceGraphSchema,
   settings: SequenceGraphSettingsSchema.default(SequenceGraphSettingsSchema.parse({})),
   recipients: z.array(z.object({ kind: z.enum(['lead', 'contact']), id: z.string().min(1).max(200) })).max(500).default([]),
@@ -110,10 +159,14 @@ export type GraphSequenceConfig = Omit<GraphSequenceDraft, 'expectedRevision' | 
   connectionId?: string;
   launchedAt?: string;
   recipients?: GraphSequenceDraft['recipients'];
+  /** Why the system paused it (e.g. the mailbox disconnected); cleared on resume. */
+  pauseReason?: string;
+  /** Status before archiving, restored by unarchive. */
+  archivedFrom?: string;
 };
 
 export const SequenceVersionActionSchema = z.object({
-  action: z.enum(['activate', 'publish', 'pause', 'resume', 'duplicate', 'restore']),
+  action: z.enum(['activate', 'publish', 'pause', 'resume', 'duplicate', 'restore', 'archive', 'unarchive']),
   expectedRevision: z.number().int().min(0).optional(),
   version: z.number().int().min(1).optional(),
 });
@@ -121,9 +174,44 @@ export const RecipientActionSchema = z.object({
   action: z.enum(['retry', 'skip', 'stop']),
   recipientId: z.string().min(1).max(200),
 });
+export const BulkRecipientActionSchema = z.object({
+  action: z.enum(['pause', 'resume', 'stop']),
+  recipientIds: z.array(z.string().min(1).max(200)).min(1).max(500),
+});
+export const RecipientQuerySchema = z.object({
+  q: z.string().trim().max(200).default(''),
+  status: z.enum(['all', 'active', 'paused', 'review', 'completed', 'replied', 'stopped']).default('all'),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  pageSize: z.coerce.number().int().min(10).max(100).default(50),
+});
 export const EnrollSchema = z.object({
   recipients: z.array(z.object({ kind: z.enum(['lead', 'contact']), id: z.string().min(1).max(200) })).min(1).max(500),
 });
+
+const Ref = z.object({ kind: z.enum(['lead', 'contact']), id: z.string().min(1).max(200) });
+export const PreviewSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('email'), nodeId: z.string().min(1).max(64), recipient: Ref.optional() }),
+  z.object({
+    mode: z.literal('path'), recipient: Ref.optional(),
+    assume: z.object({
+      replied: z.boolean().optional(), bounced: z.boolean().optional(), meetingBooked: z.boolean().optional(), autoReplied: z.boolean().optional(),
+      lastTask: z.enum(['completed', 'overdue']).optional(),
+    }).optional(),
+  }),
+]);
+export const TestSendSchema = z.object({ nodeId: z.string().min(1).max(64), recipient: Ref.optional(), variant: z.enum(['A', 'B']).default('A') });
+const csvCell = (max: number) => z.string().trim().max(max).optional();
+export const ProspectImportSchema = z.discriminatedUnion('source', [
+  z.object({
+    source: z.literal('csv'), expectedRevision: z.number().int().min(0).optional(),
+    rows: z.array(z.object({
+      email: z.string().trim().max(320), firstName: csvCell(80), lastName: csvCell(80), fullName: csvCell(160),
+      companyName: csvCell(160), jobTitle: csvCell(160), country: csvCell(80),
+    })).min(1).max(500),
+  }),
+  z.object({ source: z.literal('event'), expectedRevision: z.number().int().min(0).optional(), eventSlug: z.string().trim().min(1).max(200), contactIds: z.array(z.string().min(1).max(200)).min(1).max(500) }),
+  z.object({ source: z.literal('company'), expectedRevision: z.number().int().min(0).optional(), contactIds: z.array(z.string().min(1).max(200)).min(1).max(500) }),
+]);
 
 // ─── DTOs ────────────────────────────────────────────────────────────────────
 

@@ -52,6 +52,11 @@ export type RunInput = {
   isStart?: (type: string) => boolean;
   before?: (node: GraphNodeLike, lead: EngineLead) => Promise<BeforeResult>;
   hold?: (node: GraphNodeLike, lead: EngineLead) => Promise<HoldResult>;
+  /**
+   * Resolves a delay that is not a plain duration (e.g. "14 days before the
+   * event"). Returns when to continue; a time already past continues at once.
+   */
+  delayUntil?: (node: GraphNodeLike, now: Date) => Date | null;
 };
 
 const UNIT_MS = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 } as const;
@@ -120,8 +125,14 @@ export async function runGraph(input: RunInput): Promise<RunOutcome> {
     if (node.type === 'delay') {
       const config = node.config as { amount: number; unit: keyof typeof UNIT_MS };
       const next = nextNodeId(graph, node.id);
-      const resumeAt = new Date(now.getTime() + config.amount * UNIT_MS[config.unit]);
-      steps.push({ nodeId: node.id, nodeType: node.type, status: 'waiting', message: `Wait ${config.amount} ${config.unit}`, detail: { resumeAt: resumeAt.toISOString() } });
+      const custom = input.delayUntil?.(node, now) ?? null;
+      if (custom && custom.getTime() <= now.getTime()) {
+        steps.push({ nodeId: node.id, nodeType: node.type, status: 'skipped', message: 'That point has already passed; continuing' });
+        cursor = next;
+        continue;
+      }
+      const resumeAt = custom ?? new Date(now.getTime() + config.amount * UNIT_MS[config.unit]);
+      steps.push({ nodeId: node.id, nodeType: node.type, status: 'waiting', message: custom ? `Wait until ${resumeAt.toISOString()}` : `Wait ${config.amount} ${config.unit}`, detail: { resumeAt: resumeAt.toISOString() } });
       if (simulate) { cursor = next; continue; }
       if (!next) return { status: 'succeeded', cursor: null, steps };
       return { status: 'waiting', cursor: next, resumeAt, steps };

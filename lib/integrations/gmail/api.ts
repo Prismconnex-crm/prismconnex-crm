@@ -94,6 +94,35 @@ export async function hasIncomingSince(token: string, email: string, since: Date
     if (!Array.isArray(page.messages) && page.resultSizeEstimate !== 0) throw new CalendarIntegrationError("provider_api_failed");
     return Boolean(page.messages?.length);
 }
+const AUTO_HEADERS = ["Subject", "Auto-Submitted", "X-Autoreply", "X-Autorespond", "Precedence"];
+/** Up to five recent messages from `email` with the headers needed to tell a human reply from an auto-reply. */
+export async function incomingSince(token: string, email: string, since: Date): Promise<{ subject: string; headers: Record<string, string> }[]> {
+    z.string().email().regex(/^[^\s"\\]+$/).parse(email);
+    const query = new URLSearchParams({ maxResults: "5", q: `from:${email} after:${Math.floor(since.getTime() / 1000)} -in:sent`, includeSpamTrash: "true" });
+    const page = await request<{ messages?: { id: string }[]; resultSizeEstimate?: number }>(token, `/messages?${query}`);
+    if (!Array.isArray(page.messages) && page.resultSizeEstimate !== 0) throw new CalendarIntegrationError("provider_api_failed");
+    const out: { subject: string; headers: Record<string, string> }[] = [];
+    for (const { id } of page.messages ?? []) {
+        GmailIdSchema.parse(id);
+        const meta = new URLSearchParams({ format: "metadata" });
+        for (const name of AUTO_HEADERS) meta.append("metadataHeaders", name);
+        const message = await request<ProviderMessage>(token, `/messages/${encodeURIComponent(id)}?${meta}`);
+        const headers = Object.fromEntries((message.payload?.headers ?? []).map(h => [h.name, h.value]));
+        out.push({ subject: decodeHeader(header(message, "Subject")), headers });
+    }
+    return out;
+}
+/**
+ * A non-delivery report for `email` since `since`. Bounces come from the
+ * mail system (mailer-daemon/postmaster) and quote the failed address.
+ */
+export async function bouncedSince(token: string, email: string, since: Date): Promise<boolean> {
+    z.string().email().regex(/^[^\s"\\]+$/).parse(email);
+    const query = new URLSearchParams({ maxResults: "1", q: `from:(mailer-daemon OR postmaster) "${email}" after:${Math.floor(since.getTime() / 1000)}`, includeSpamTrash: "true" });
+    const page = await request<{ messages?: { id: string }[]; resultSizeEstimate?: number }>(token, `/messages?${query}`);
+    if (!Array.isArray(page.messages) && page.resultSizeEstimate !== 0) throw new CalendarIntegrationError("provider_api_failed");
+    return Boolean(page.messages?.length);
+}
 function cleanHeader(value: string) {
     if (/[\r\n\x00]/.test(value) || value.length > 998) throw new CalendarIntegrationError("invalid_request");
     return value;
@@ -112,6 +141,31 @@ async function send(token: string, input: GmailSendInput, sender: string, reply?
     const raw = Buffer.from(`${headers.join("\r\n")}\r\n\r\n${body}\r\n`).toString("base64url");
     // No retry here: an ambiguous network error might have already sent the message.
     const result = await request<{ id: string; threadId: string }>(token, "/messages/send", { raw, ...(reply ? { threadId: reply.threadId } : {}) });
+    if (!result.id) throw new CalendarIntegrationError("provider_api_failed");
+    return { id: result.id, threadId: result.threadId };
+}
+export type GmailRichSendInput = { to: string; subject: string; text: string; html: string; fromName?: string; replyTo?: string; listUnsubscribe?: string };
+function wrap76(value: string) { return Buffer.from(value.replace(/\r?\n/g, "\r\n")).toString("base64").match(/.{1,76}/g)?.join("\r\n") || ""; }
+/** multipart/alternative (text + HTML) for sequence emails; never retried here, for the same reason as send(). */
+export async function sendRichMessage(token: string, input: GmailRichSendInput, sender: string) {
+    const from = z.string().email().parse(cleanHeader(sender));
+    const to = z.string().email().max(254).regex(/^[^\r\n\x00,;<>]+$/).parse(input.to);
+    const name = input.fromName ? cleanHeader(input.fromName).replace(/["\\<>]/g, "").trim() : "";
+    const boundary = `pcx_${randomUUID().replace(/-/g, "")}`;
+    const headers = [
+        `From: ${name ? `=?UTF-8?B?${Buffer.from(name).toString("base64")}?= <${from}>` : from}`,
+        `Date: ${new Date().toUTCString()}`, `Message-ID: <${randomUUID()}@${from.split("@")[1]}>`, `To: ${to}`, `Subject: ${encodedSubject(input.subject)}`, "MIME-Version: 1.0",
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    ];
+    if (input.replyTo) headers.push(`Reply-To: ${z.string().email().max(254).regex(/^[^\r\n\x00,;<>]+$/).parse(input.replyTo)}`);
+    if (input.listUnsubscribe) {
+        const url = cleanHeader(input.listUnsubscribe);
+        if (!/^https:\/\/[^\s<>]+$/.test(url)) throw new CalendarIntegrationError("invalid_request");
+        headers.push(`List-Unsubscribe: <${url}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+    }
+    const part = (type: string, body: string) => [`--${boundary}`, `Content-Type: ${type}; charset="UTF-8"`, "Content-Transfer-Encoding: base64", "", wrap76(body)].join("\r\n");
+    const mime = `${headers.join("\r\n")}\r\n\r\n${part("text/plain", input.text)}\r\n${part("text/html", input.html)}\r\n--${boundary}--\r\n`;
+    const result = await request<{ id: string; threadId: string }>(token, "/messages/send", { raw: Buffer.from(mime).toString("base64url") });
     if (!result.id) throw new CalendarIntegrationError("provider_api_failed");
     return { id: result.id, threadId: result.threadId };
 }

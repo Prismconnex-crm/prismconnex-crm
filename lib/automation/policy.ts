@@ -26,6 +26,8 @@ export function triggerMatches(trigger: TriggerNode, event: AutomationEvent): bo
     if (trigger.config.from && event.previous?.status !== trigger.config.from) return false;
     if (trigger.config.to && event.lead.status !== trigger.config.to) return false;
   }
+  if ((trigger.type === 'sequence.replied' || trigger.type === 'sequence.completed' || trigger.type === 'sequence.meeting_booked')
+    && trigger.config.sequenceId && trigger.config.sequenceId !== event.sequenceId) return false;
   if (trigger.type === 'lead.score_changed' && trigger.config.threshold !== undefined) {
     const before = event.previous?.score ?? 0;
     if (!(before < trigger.config.threshold && event.lead.score >= trigger.config.threshold)) return false;

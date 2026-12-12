@@ -57,6 +57,22 @@ export async function hasIncomingSince(token: string, email: string, since: Date
   if (!Array.isArray(result.value)) throw new CalendarIntegrationError("provider_api_failed");
   return result.value.length > 0;
 }
+/** Up to five recent messages from `email`. Graph lists omit RFC headers, so auto-replies are told apart by subject. */
+export async function incomingSince(token: string, email: string, since: Date): Promise<{ subject: string; headers: Record<string, string> }[]> {
+  const url = new URL(`${BASE}/me/messages`);
+  url.searchParams.set("$filter", `receivedDateTime ge ${since.toISOString()} and from/emailAddress/address eq '${email.replaceAll("'", "''")}'`);
+  url.searchParams.set("$select", "id,subject"); url.searchParams.set("$top", "5");
+  const result = await call<{ value: { id: string; subject?: string }[] }>(token, url.toString());
+  if (!Array.isArray(result.value)) throw new CalendarIntegrationError("provider_api_failed");
+  return result.value.map((m) => ({ subject: m.subject ?? "", headers: {} }));
+}
+export type OutlookRichSendInput = { to: string; subject: string; html: string; replyTo?: string };
+export async function sendRichMessage(token: string, input: OutlookRichSendInput): Promise<void> {
+  await call(token, `${BASE}/me/sendMail`, { method: "POST", body: JSON.stringify({ message: {
+    subject: input.subject, body: { contentType: "html", content: input.html }, toRecipients: recipients([input.to]),
+    ...(input.replyTo ? { replyTo: recipients([input.replyTo]) } : {}),
+  }, saveToSentItems: true }) });
+}
 function recipients(values: string[]) { return values.map((address) => ({ emailAddress: { address } })); }
 export async function sendMessage(token: string, input: OutlookSendInput): Promise<void> {
   await call(token, `${BASE}/me/sendMail`, { method: "POST", body: JSON.stringify({ message: { subject: input.subject, body: { contentType: input.bodyType, content: input.body }, toRecipients: recipients(input.to), ccRecipients: recipients(input.cc ?? []) }, saveToSentItems: true }) });

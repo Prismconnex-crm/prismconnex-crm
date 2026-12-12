@@ -108,6 +108,15 @@ export class GmailIntegrationService {
     static hasIncomingSince(tenant: TenantContext, email: string, since: Date) {
         return this.withToken(tenant, token => MailApi.hasIncomingSince(token, email, since), [GMAIL_READ_SCOPE]);
     }
+    static incomingSince(tenant: TenantContext, email: string, since: Date) {
+        return this.withToken(tenant, token => MailApi.incomingSince(token, email, since), [GMAIL_READ_SCOPE]);
+    }
+    static bouncedSince(tenant: TenantContext, email: string, since: Date) {
+        return this.withToken(tenant, token => MailApi.bouncedSince(token, email, since), [GMAIL_READ_SCOPE]);
+    }
+    static sendRichMessage(tenant: TenantContext, input: MailApi.GmailRichSendInput) {
+        return this.withToken(tenant, (token, email) => MailApi.sendRichMessage(token, input, email || ""), [GMAIL_SEND_SCOPE]);
+    }
     static getMessage(tenant: TenantContext, id: string) {
         return this.withToken(tenant, token => MailApi.getMessage(token, id), [GMAIL_READ_SCOPE]);
     }

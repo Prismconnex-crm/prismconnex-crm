@@ -3,12 +3,14 @@ const m = vi.hoisted(() => ({
   repo: {
     get: vi.fn(), create: vi.fn(), saveConfig: vi.fn(), setStatus: vi.fn(), publish: vi.fn(), versions: vi.fn(), version: vi.fn(),
     enroll: vi.fn(), recipient: vi.fn(), updateRecipient: vi.fn(), stepStatus: vi.fn(), markSkipped: vi.fn(), softDelete: vi.fn(),
-    recipients: vi.fn(), activity: vi.fn(), history: vi.fn(),
+    recipients: vi.fn(), activity: vi.fn(), history: vi.fn(), resume: vi.fn(), archive: vi.fn(), unarchive: vi.fn(),
   },
+  audit: vi.fn(),
   resolve: vi.fn(), sender: vi.fn(), enabled: vi.fn(),
 }));
 vi.mock('@/repositories/sequence-graph.repository', () => ({ SequenceGraphRepository: m.repo }));
 vi.mock('@/repositories/sequence.repository', () => ({ SequenceRepository: { resolveRecipients: m.resolve } }));
+vi.mock('@/lib/audit/audit.service', () => ({ AuditService: { log: m.audit } }));
 vi.mock('@/services/sequence.service', () => ({ SequenceService: { sender: m.sender }, sequenceDispatcherEnabled: m.enabled }));
 import { SequenceGraphService as S } from '@/services/sequence-graph.service';
 import { BLANK_SEQUENCE_GRAPH, SEQUENCE_TEMPLATE_GRAPH } from '@/lib/sequences/graph';
@@ -32,6 +34,7 @@ beforeEach(() => {
   m.repo.publish.mockResolvedValue({ version: 1, config: { ...seq().config, publishedVersion: 1 } });
   m.repo.enroll.mockResolvedValue({ added: 1, skipped: [] });
   m.repo.create.mockResolvedValue('s9');
+  m.audit.mockResolvedValue(undefined);
 });
 
 describe('graph sequence lifecycle', () => {
@@ -82,16 +85,32 @@ describe('graph sequence lifecycle', () => {
   });
 
   it('pause, resume, duplicate and restore', async () => {
-    m.repo.get.mockResolvedValue(seq({ status: 'active' }, { publishedVersion: 1 }));
+    m.repo.get.mockResolvedValue(seq({ status: 'active' }, { publishedVersion: 1, connectionId: 'c1', senderEmail: 'o@x.test' }));
     await S.action(owner as never, 's1', { action: 'pause' });
     expect(m.repo.setStatus).toHaveBeenCalledWith('w1', 's1', ['active'], 'paused');
+    expect(m.audit).toHaveBeenCalledWith('w1', 'u1', 'Sequence', 's1', 'sequence.paused');
     await S.action(owner as never, 's1', { action: 'resume' });
-    expect(m.repo.setStatus).toHaveBeenCalledWith('w1', 's1', ['paused'], 'active');
+    expect(m.repo.resume).toHaveBeenCalledWith('w1', 's1');
+    // A resume is refused while the launch mailbox is gone or replaced.
+    m.sender.mockResolvedValueOnce({ id: 'c2', accountEmail: 'new@x.test' });
+    await expect(S.action(owner as never, 's1', { action: 'resume' })).rejects.toMatchObject({ statusCode: 400 });
+    expect(m.repo.resume).toHaveBeenCalledOnce();
     await S.action(owner as never, 's1', { action: 'duplicate' });
-    expect(m.repo.create).toHaveBeenCalledWith(owner, expect.objectContaining({ name: 'Seq (copy)', revision: 1, publishedVersion: undefined, connectionId: undefined }));
+    expect(m.repo.create).toHaveBeenCalledWith(owner, expect.objectContaining({ name: 'Seq (copy)', revision: 1, publishedVersion: undefined, connectionId: undefined, pauseReason: undefined, archivedFrom: undefined }));
     m.repo.version.mockResolvedValue({ graph: BLANK_SEQUENCE_GRAPH(), settings });
     await S.action(owner as never, 's1', { action: 'restore', version: 1, expectedRevision: 3 });
     expect(m.repo.saveConfig).toHaveBeenLastCalledWith('w1', 's1', expect.objectContaining({ graph: BLANK_SEQUENCE_GRAPH(), revision: 4 }), 3);
+  });
+
+  it('archive and unarchive go through the repository and are audited', async () => {
+    m.repo.get.mockResolvedValue(seq({ status: 'paused' }, { publishedVersion: 1 }));
+    await S.action(owner as never, 's1', { action: 'archive' });
+    expect(m.repo.archive).toHaveBeenCalledWith('w1', 's1');
+    m.repo.get.mockResolvedValue(seq({ status: 'archived' }, { publishedVersion: 1, archivedFrom: 'paused' }));
+    await S.action(owner as never, 's1', { action: 'unarchive' });
+    expect(m.repo.unarchive).toHaveBeenCalledWith('w1', 's1');
+    expect(m.audit).toHaveBeenCalledWith('w1', 'u1', 'Sequence', 's1', 'sequence.archived');
+    await expect(S.action(other as never, 's1', { action: 'archive' })).rejects.toBeTruthy();
   });
 
   it('enrolls only into an active sequence, at the live version start node', async () => {
@@ -117,6 +136,6 @@ describe('graph sequence lifecycle', () => {
     await S.recipientAction(owner as never, 's1', { action: 'retry', recipientId: 'r1' });
     expect(m.repo.updateRecipient).toHaveBeenLastCalledWith('w1', 'r1', ['review'], expect.objectContaining({ status: 'active', cursor: 'email_1' }));
     await S.recipientAction(owner as never, 's1', { action: 'stop', recipientId: 'r1' });
-    expect(m.repo.updateRecipient).toHaveBeenLastCalledWith('w1', 'r1', ['active', 'review'], expect.objectContaining({ status: 'stopped' }));
+    expect(m.repo.updateRecipient).toHaveBeenLastCalledWith('w1', 'r1', ['active', 'review', 'paused'], expect.objectContaining({ status: 'stopped' }));
   });
 });

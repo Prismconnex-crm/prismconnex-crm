@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   graph: vi.fn(),
 }));
 vi.mock('@/repositories/sequence.repository', () => ({ SequenceRepository: mocks }));
+// Scheduler heartbeat writes go to the database; never from tests.
+vi.mock('@/repositories/sequence-insights.repository', () => ({ SequenceInsightsRepository: { beat: vi.fn().mockResolvedValue(undefined) } }));
 vi.mock('@/services/sequence.service', () => ({
   SequenceService: mocks,
   sequenceDispatcherEnabled: () => true,

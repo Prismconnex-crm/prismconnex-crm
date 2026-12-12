@@ -4,9 +4,11 @@ export const PERSONALIZATION_VARIABLES = [
   'FirstName', 'LastName', 'FullName', 'CompanyName', 'JobTitle', 'Industry',
   'EventName', 'EventDate', 'Location', 'SalesRepName',
 ] as const;
+/** Sequence emails also know who sends them and where to book a meeting. */
+export const SEQUENCE_PERSONALIZATION_VARIABLES = [...PERSONALIZATION_VARIABLES, 'SenderName', 'MeetingLink'] as const;
 export type PersonalizationVariable = (typeof PERSONALIZATION_VARIABLES)[number];
 
-function values(lead: EngineLead): Record<PersonalizationVariable, string> {
+function values(lead: EngineLead): Record<PersonalizationVariable | 'SenderName' | 'MeetingLink', string> {
   const full = (lead.fullName ?? '').trim();
   const space = full.indexOf(' ');
   const extra = lead.extra ?? {};
@@ -21,6 +23,8 @@ function values(lead: EngineLead): Record<PersonalizationVariable, string> {
     EventDate: extra.EventDate ?? '',
     Location: extra.Location ?? lead.country ?? '',
     SalesRepName: lead.ownerName ?? '',
+    SenderName: extra.SenderName ?? lead.ownerName ?? '',
+    MeetingLink: extra.MeetingLink ?? '',
   };
 }
 

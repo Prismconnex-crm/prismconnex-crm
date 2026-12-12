@@ -25,8 +25,8 @@ export const KIND_STYLES: Record<NodeKind, { ring: string; chip: string; dot: st
 };
 
 const FUTURE_LABELS: Record<string, string> = {
-    'sequence.replied': 'Prospect replied', 'email.received': 'Email received', 'email.engaged': 'Email opened / clicked',
-    'sequence.completed': 'Sequence completed', 'event.approaching': 'Event approaching', 'meeting.booked': 'Meeting booked',
+    'email.received': 'Email received', 'email.engaged': 'Email opened / clicked',
+    'event.approaching': 'Event approaching', 'meeting.booked': 'Meeting booked',
     'task.completed': 'Task completed', 'contact.created': 'New contact', 'company.created': 'New company',
     enroll_sequence: 'Enroll in sequence', remove_from_sequence: 'Remove from sequence',
 };
@@ -40,6 +40,9 @@ export const PALETTE: PaletteEntry[] = [
   { group: 'Triggers', type: 'lead.follow_up_due', label: 'Follow-up due', description: "A lead's follow-up date arrives" },
   { group: 'Triggers', type: 'deal.created', label: 'Deal created', description: 'A lead is converted to a deal' },
   { group: 'Triggers', type: 'schedule', label: 'Scheduled', description: 'Daily or weekly, over matching leads' },
+  { group: 'Triggers', type: 'sequence.replied', label: 'Prospect replied', description: 'A lead replied to a sequence email' },
+  { group: 'Triggers', type: 'sequence.meeting_booked', label: 'Meeting booked', description: 'A sequence lead got a meeting on the calendar' },
+  { group: 'Triggers', type: 'sequence.completed', label: 'Sequence completed', description: 'A lead finished a sequence without replying' },
   ...FUTURE_TRIGGER_TYPES.map((type) => ({
     group: 'Triggers' as const, type, label: FUTURE_LABELS[type], description: FUTURE_LABELS[type], disabled: LATER_TRIGGER,
   })),
@@ -71,6 +74,7 @@ export function defaultConfig<T extends NodeType>(type: T): NodeConfig<T> {
   const approval = (APPROVAL_BY_DEFAULT as readonly string[]).includes(type) ? { requireApproval: true } : {};
   const defaults: { [K in NodeType]: NodeConfig<K> } = {
     'lead.created': {}, 'lead.assigned': {}, 'lead.status_changed': {}, 'lead.score_changed': {}, 'lead.follow_up_due': {}, 'deal.created': {},
+    'sequence.replied': {}, 'sequence.completed': {}, 'sequence.meeting_booked': {},
     schedule: { schedule: { frequency: 'daily', time: '09:00', weekdays: [], timezone: browserTimezone() } },
     condition: { combinator: 'and', rules: [{ field: 'score', operator: 'gte', value: 50 }] },
     delay: { amount: 1, unit: 'days' },
@@ -155,6 +159,7 @@ export function canConnect(graph: GraphLike, c: { source: string; target: string
 export function summarize(node: AutomationNode): string {
   const c = node.config as Record<string, unknown>;
   switch (node.type) {
+    case 'sequence.replied': case 'sequence.completed': case 'sequence.meeting_booked': return c.sequenceId ? 'In one sequence' : 'In any sequence';
     case 'lead.status_changed': return [c.from && `from ${c.from}`, c.to && `to ${c.to}`].filter(Boolean).join(' ') || 'Any status change';
     case 'lead.score_changed': return c.threshold !== undefined ? `Crosses ${c.threshold}` : 'Any score change';
     case 'schedule': { const s = (node.config as NodeConfig<'schedule'>).schedule; return `${s.frequency === 'daily' ? 'Daily' : 'Weekly'} at ${s.time} (${s.timezone})`; }

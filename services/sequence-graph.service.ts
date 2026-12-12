@@ -4,13 +4,34 @@ import { ApiError, BadRequestError, ConflictError, ForbiddenError, NotFoundError
 import { startNodeOf, validateSequenceGraph } from '@/lib/sequences/graph';
 import type { EngineLead } from '@/models/automation';
 import {
-  EnrollSchema, GraphSequenceDraftSchema, RecipientActionSchema, SequenceVersionActionSchema,
-  type GraphSequenceConfig, type SequenceGraph,
+  BulkRecipientActionSchema, EnrollSchema, GraphSequenceDraftSchema, PreviewSchema, ProspectImportSchema, RecipientActionSchema, RecipientQuerySchema,
+  SequenceGraphSettingsSchema, SequenceVersionActionSchema, TestSendSchema, isSequenceStart,
+  type GraphSequenceConfig, type SequenceGraph, type SequenceNodeConfig,
 } from '@/models/sequence-graph';
 import type { RecipientSnapshot } from '@/models/sequence';
 import { SequenceGraphRepository as Repo, type GraphSequence } from '@/repositories/sequence-graph.repository';
 import { SequenceRepository } from '@/repositories/sequence.repository';
 import { SequenceService, sequenceDispatcherEnabled } from '@/services/sequence.service';
+import { SequenceGraphRunner, sequenceFacts } from '@/services/sequence-graph-runner';
+import { GmailIntegrationService } from '@/services/gmail-integration.service';
+import { OutlookIntegrationService } from '@/services/outlook-integration.service';
+import { AuditService } from '@/lib/audit/audit.service';
+import { prisma } from '@/lib/db/prisma';
+import { runGraph } from '@/lib/automation/interpreter';
+import { renderTemplate } from '@/lib/automation/personalize';
+import { composeEmail } from '@/lib/sequences/email-format';
+import { unsubscribeConfigured } from '@/lib/sequences/unsubscribe';
+import { AutomationRepository } from '@/repositories/automation.repository';
+import { SequenceInsightsRepository } from '@/repositories/sequence-insights.repository';
+import { SequenceProspectsRepository, type Prospect } from '@/repositories/sequence-prospects.repository';
+import { z } from 'zod';
+
+const validEmail = (email: string) => z.string().email().max(254).regex(/^[^\s"\\]+$/).safeParse(email).success;
+
+/** Audit failures never undo the action they describe. */
+async function audit(tenant: TenantContext, id: string, action: string) {
+  await AuditService.log(tenant.workspaceId, tenant.userId, 'Sequence', id, action).catch(() => undefined);
+}
 
 function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: { message: string }[] } } }, input: unknown): T {
   const result = schema.safeParse(input);
@@ -18,8 +39,8 @@ function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
   return result.data;
 }
 
-function assertValid(graph: SequenceGraph) {
-  const { valid, errors } = validateSequenceGraph(graph);
+function assertValid(graph: SequenceGraph, config?: Pick<GraphSequenceConfig, 'event'>) {
+  const { valid, errors } = validateSequenceGraph(graph, { hasEvent: Boolean(config?.event?.date) });
   if (!valid) throw new ApiError('Fix the highlighted steps before activating.', 422, { errors });
 }
 
@@ -54,6 +75,7 @@ export class SequenceGraphService {
     const { expectedRevision: _ignored, ...rest } = data;
     void _ignored;
     const id = await Repo.create(tenant, { ...rest, ownerId: tenant.userId, revision: 1 });
+    await audit(tenant, id, 'sequence.created');
     return Repo.get(tenant.workspaceId, id);
   }
 
@@ -61,7 +83,10 @@ export class SequenceGraphService {
     const current = await this.owned(tenant, id);
     const data = parse(GraphSequenceDraftSchema, input);
     const expected = requireRevision(data.expectedRevision);
+    if (current.status === 'archived') throw new BadRequestError('Unarchive this sequence before editing it.');
     if (data.recipients.length && current.status === 'draft') await SequenceRepository.resolveRecipients(tenant.workspaceId, data.recipients);
+    if (current.status !== 'draft' && current.config.event && !data.event)
+      throw new BadRequestError('A live event sequence keeps its event. Change the date instead, or duplicate the sequence.');
     const { expectedRevision: _ignored, ...rest } = data;
     void _ignored;
     // The live version, sender pins and launch time are not editable here.
@@ -75,8 +100,13 @@ export class SequenceGraphService {
       senderEmail: current.config.senderEmail,
       connectionId: current.config.connectionId,
       launchedAt: current.config.launchedAt,
+      pauseReason: current.config.pauseReason,
     };
     await Repo.saveConfig(tenant.workspaceId, id, config, expected);
+    // A moved event re-times everyone waiting on an event-relative step: wake them so the
+    // runner re-reads the date (it only waits again, it never repeats a finished step).
+    if (current.status !== 'draft' && current.config.event?.date && config.event?.date && current.config.event.date !== config.event.date)
+      await Repo.wakeEventWaiters(tenant.workspaceId, id);
     return Repo.get(tenant.workspaceId, id);
   }
 
@@ -87,7 +117,7 @@ export class SequenceGraphService {
 
     if (action === 'activate') {
       if (sequence.status !== 'draft') throw new BadRequestError('Only drafts can be activated. Use Publish changes on a live sequence.');
-      assertValid(sequence.config.graph);
+      assertValid(sequence.config.graph, sequence.config);
       if (!sequenceDispatcherEnabled()) throw new BadRequestError("Configure the server's sequence dispatcher before activating. Drafts are available now.");
       const sender = await SequenceService.sender(tenant, sequence.config.provider);
       const published = await Repo.publish(ws, id, requireRevision(expectedRevision), tenant.userId,
@@ -96,22 +126,37 @@ export class SequenceGraphService {
       const snapshots = refs.length ? await SequenceRepository.resolveRecipients(ws, refs, { dropUnavailable: true }) : [];
       const start = startNodeOf(sequence.config.graph)!.id;
       const enrolled = snapshots.length ? await Repo.enroll(ws, id, snapshots, start) : { added: 0, skipped: [] };
+      await audit(tenant, id, 'sequence.activated');
       return { version: published.version, ...enrolled };
     }
     if (action === 'publish') {
       if (!['active', 'paused'].includes(sequence.status)) throw new BadRequestError('Activate the sequence first.');
-      assertValid(sequence.config.graph);
+      assertValid(sequence.config.graph, sequence.config);
       const published = await Repo.publish(ws, id, requireRevision(expectedRevision), tenant.userId);
+      await audit(tenant, id, 'sequence.published');
       return { version: published.version };
     }
     if (action === 'pause') {
       await Repo.setStatus(ws, id, ['active'], 'paused');
+      await audit(tenant, id, 'sequence.paused');
       return null;
     }
     if (action === 'resume') {
       if (!sequenceDispatcherEnabled()) throw new BadRequestError('The sequence dispatcher is not enabled yet.');
-      await SequenceService.sender(tenant, sequence.config.provider);
-      await Repo.setStatus(ws, id, ['paused'], 'active');
+      const issue = await SequenceGraphRunner.mailboxIssue(tenant, sequence.config);
+      if (issue) throw new BadRequestError(issue);
+      await Repo.resume(ws, id);
+      await audit(tenant, id, 'sequence.resumed');
+      return null;
+    }
+    if (action === 'archive') {
+      await Repo.archive(ws, id);
+      await audit(tenant, id, 'sequence.archived');
+      return null;
+    }
+    if (action === 'unarchive') {
+      await Repo.unarchive(ws, id);
+      await audit(tenant, id, 'sequence.unarchived');
       return null;
     }
     if (action === 'duplicate') {
@@ -120,8 +165,10 @@ export class SequenceGraphService {
         name: `${sequence.name.slice(0, 110)} (copy)`,
         ownerId: tenant.userId, revision: 1,
         publishedVersion: undefined, senderEmail: undefined, connectionId: undefined, launchedAt: undefined,
+        pauseReason: undefined, archivedFrom: undefined,
       };
       const newId = await Repo.create(tenant, copy);
+      await audit(tenant, newId, 'sequence.duplicated');
       return Repo.get(ws, newId);
     }
     // restore
@@ -137,7 +184,9 @@ export class SequenceGraphService {
     const { recipients } = parse(EnrollSchema, input);
     const sequence = await this.owned(tenant, id);
     const snapshots = await SequenceRepository.resolveRecipients(tenant.workspaceId, recipients);
-    return this.enrollSnapshots(sequence, snapshots);
+    const result = await this.enrollSnapshots(sequence, snapshots);
+    await audit(tenant, id, 'sequence.recipients_enrolled');
+    return result;
   }
 
   /** Automation "Enroll in sequence": a lead with an email joins an active sequence. */
@@ -169,7 +218,7 @@ export class SequenceGraphService {
     if (!recipient) throw new NotFoundError('Recipient not found');
 
     if (action === 'stop') {
-      await Repo.updateRecipient(ws, recipientId, ['active', 'review'], { status: 'stopped', cursor: null, note: 'Stopped by sequence owner' });
+      await Repo.updateRecipient(ws, recipientId, ['active', 'review', 'paused'], { status: 'stopped', cursor: null, note: 'Stopped by sequence owner' });
       return null;
     }
     if (recipient.status !== 'review' || !recipient.cursor) throw new BadRequestError('Only recipients that need review can be retried or skipped.');
@@ -192,6 +241,164 @@ export class SequenceGraphService {
   static async remove(tenant: TenantContext, id: string) {
     await this.owned(tenant, id);
     await Repo.softDelete(tenant.workspaceId, id, tenant.userId);
+    await audit(tenant, id, 'sequence.deleted');
+  }
+
+  // ─── Recipients ────────────────────────────────────────────────────────────
+
+  static async recipientPage(tenant: TenantContext, id: string, input: unknown) {
+    const query = parse(RecipientQuerySchema, input);
+    const sequence = await Repo.get(tenant.workspaceId, id);
+    if (!sequence) throw new NotFoundError('Sequence not found');
+    return { ...(await Repo.recipientPage(tenant.workspaceId, id, query)), page: query.page, pageSize: query.pageSize };
+  }
+
+  static async bulkRecipients(tenant: TenantContext, id: string, input: unknown) {
+    const { action, recipientIds } = parse(BulkRecipientActionSchema, input);
+    await this.owned(tenant, id);
+    const changed = await Repo.bulkRecipients(tenant.workspaceId, id, recipientIds, action);
+    await audit(tenant, id, `sequence.recipients_${action}`);
+    return { changed, unchanged: recipientIds.length - changed };
+  }
+
+  /**
+   * Enrolls people from CSV rows, Find Shows exhibitor contacts or saved
+   * companies' contacts. Each becomes (or reuses) a workspace lead first. On a
+   * draft the leads join the activation list instead.
+   */
+  static async importProspects(tenant: TenantContext, id: string, input: unknown) {
+    const data = parse(ProspectImportSchema, input);
+    const sequence = await this.owned(tenant, id);
+    if (!['draft', 'active'].includes(sequence.status)) throw new BadRequestError('Resume the sequence before adding people.');
+    const ws = tenant.workspaceId;
+    let prospects: Prospect[] = [];
+    const invalid: string[] = [];
+    if (data.source === 'csv') {
+      for (const row of data.rows) {
+        const email = row.email.trim().toLowerCase();
+        if (!validEmail(email)) { invalid.push(row.email.slice(0, 254)); continue; }
+        const fullName = (row.fullName || [row.firstName, row.lastName].filter(Boolean).join(' ')).trim();
+        prospects.push({ email, fullName, companyName: row.companyName ?? '', jobTitle: row.jobTitle ?? '', country: row.country ?? '' });
+      }
+    } else if (data.source === 'event') {
+      const rows = await SequenceProspectsRepository.eventContacts(data.eventSlug, { ids: data.contactIds });
+      prospects = rows.filter((r) => validEmail(r.email.trim().toLowerCase()))
+        .map((r) => ({ email: r.email.trim().toLowerCase(), fullName: r.fullName, companyName: r.companyName ?? '', jobTitle: r.jobTitle ?? '', country: r.country ?? '' }));
+    } else {
+      const rows = await SequenceProspectsRepository.companyContacts(ws, { ids: data.contactIds });
+      prospects = rows.filter((r) => validEmail(r.email.trim().toLowerCase()))
+        .map((r) => ({ email: r.email.trim().toLowerCase(), fullName: r.fullName, companyName: r.companyName, jobTitle: r.jobTitle ?? '', country: r.location ?? '' }));
+    }
+    const sender = sequence.config.senderEmail?.toLowerCase();
+    if (sender) prospects = prospects.filter((p) => p.email !== sender);
+    if (!prospects.length) return { added: 0, leadsCreated: 0, skipped: [], invalid, queued: 0 };
+
+    const source = data.source === 'csv' ? 'IMPORT' : data.source === 'event' ? 'EVENT' : 'DISCOVERY';
+    const { leadIds, created } = await SequenceProspectsRepository.ensureLeads(ws, tenant.userId, source, prospects);
+    const refs = leadIds.map((leadId) => ({ kind: 'lead' as const, id: leadId }));
+    await audit(tenant, id, `sequence.import_${data.source}`);
+
+    if (sequence.status === 'draft') {
+      const existing = sequence.config.recipients ?? [];
+      const known = new Set(existing.map((r) => `${r.kind}:${r.id}`));
+      const merged = [...existing, ...refs.filter((r) => !known.has(`${r.kind}:${r.id}`))].slice(0, 500);
+      const revision = requireRevision(data.expectedRevision);
+      await Repo.saveConfig(ws, id, { ...sequence.config, recipients: merged, revision: revision + 1 }, revision);
+      return { added: 0, leadsCreated: created, skipped: [], invalid, queued: merged.length - existing.length };
+    }
+    const snapshots = await SequenceRepository.resolveRecipients(ws, refs, { dropUnavailable: true });
+    const enrolled = await this.enrollSnapshots(sequence, snapshots);
+    return { ...enrolled, leadsCreated: created, invalid, queued: 0 };
+  }
+
+  // ─── Preview and test ──────────────────────────────────────────────────────
+
+  /** The engine lead a preview or test renders for: a real lead or contact, or a labelled sample. */
+  private static async previewLead(tenant: TenantContext, sequence: GraphSequence, ref?: { kind: 'lead' | 'contact'; id: string }): Promise<{ lead: EngineLead; label: string }> {
+    const owner = await prisma.user.findUnique({ where: { id: sequence.config.ownerId }, select: { name: true, email: true } });
+    const ownerName = owner?.name ?? owner?.email ?? null;
+    const facts = sequenceFacts(sequence.config, ownerName);
+    if (ref?.kind === 'lead') {
+      const lead = await AutomationRepository.currentLead(tenant.workspaceId, ref.id);
+      if (!lead) throw new NotFoundError('Lead not found');
+      return { lead: { ...lead, extra: { ...facts, ...lead.extra } }, label: lead.fullName || lead.email || 'Lead' };
+    }
+    if (ref?.kind === 'contact') {
+      const [snapshot] = await SequenceRepository.resolveRecipients(tenant.workspaceId, [ref], { dropUnavailable: true });
+      if (!snapshot) throw new NotFoundError('Contact not found or has no valid email');
+      return {
+        lead: { id: snapshot.sourceId, workspaceId: tenant.workspaceId, fullName: snapshot.firstName || null, email: snapshot.email, phone: null, jobTitle: null, companyName: snapshot.companyName || null, country: null, ownerId: sequence.config.ownerId, ownerName, status: '', source: '', score: 0, nextFollowUpAt: null, updatedAt: new Date().toISOString(), extra: facts },
+        label: snapshot.firstName || snapshot.email,
+      };
+    }
+    return {
+      lead: { id: 'sample', workspaceId: tenant.workspaceId, fullName: 'Alex Morgan', email: 'alex@example.com', phone: null, jobTitle: 'Head of Operations', companyName: 'Example Industries', country: 'United Kingdom', ownerId: sequence.config.ownerId, ownerName, status: 'NEW', source: 'MANUAL', score: 40, nextFollowUpAt: null, updatedAt: new Date().toISOString(), extra: { Industry: 'Manufacturing', ...facts } },
+      label: 'Sample person (not a real recipient)',
+    };
+  }
+
+  static async preview(tenant: TenantContext, id: string, input: unknown) {
+    const data = parse(PreviewSchema, input);
+    const sequence = await Repo.get(tenant.workspaceId, id);
+    if (!sequence) throw new NotFoundError('Sequence not found');
+    const { lead, label } = await this.previewLead(tenant, sequence, data.recipient);
+    const graph = sequence.config.graph;
+    const settings = SequenceGraphSettingsSchema.parse(sequence.config.settings ?? {});
+    const link = settings.unsubscribeLink && unsubscribeConfigured() ? '(unsubscribe link)' : null;
+
+    if (data.mode === 'email') {
+      const node = graph.nodes.find((n) => n.id === data.nodeId && n.type === 'send_email');
+      if (!node) throw new NotFoundError('Save the draft first, then preview this email step.');
+      const c = node.config as SequenceNodeConfig<'send_email'>;
+      const render = (source: { subject: string; body: string }) => {
+        const subject = renderTemplate(source.subject, lead, c.fallbacks);
+        const body = renderTemplate(source.body, lead, c.fallbacks);
+        const composed = composeEmail(body.text, link);
+        return { subject: subject.text, html: composed.html, text: composed.text, missing: Array.from(new Set([...subject.missing, ...body.missing])) };
+      };
+      return { label, variants: { A: render(c), ...(c.variantB ? { B: render(c.variantB) } : {}) } };
+    }
+
+    // Path preview: walk the draft without side effects, with the outcomes the user assumes.
+    const assume = data.assume ?? {};
+    const simulated = await runGraph({
+      graph, startAt: startNodeOf(graph)?.id ?? '', completed: new Set(), approved: new Set(), executionId: 'preview', simulate: true, now: new Date(),
+      isStart: isSequenceStart,
+      lead: { ...lead, extra: { ...lead.extra, replied: String(Boolean(assume.replied)), bounced: String(Boolean(assume.bounced)), meetingBooked: String(Boolean(assume.meetingBooked)), autoReplied: String(Boolean(assume.autoReplied)), lastTask: assume.lastTask ?? 'completed' } },
+      handlers: Object.fromEntries(['send_email', 'manual_email_task', 'call_task', 'linkedin_task', 'meeting_task', 'internal_task', 'notify'].map((type) => [type, async () => ({ status: 'succeeded' as const, message: type === 'send_email' ? 'Would send this email' : type === 'notify' ? 'Would notify' : 'Would create this task' })])),
+    });
+    return { label, status: simulated.status, steps: simulated.steps.map((s) => ({ nodeId: s.nodeId, nodeType: s.nodeType, status: s.status, message: s.message })) };
+  }
+
+  /** Sends one step's email to the owner's own sign-in address, never to a prospect. */
+  static async test(tenant: TenantContext, id: string, input: unknown) {
+    const data = parse(TestSendSchema, input);
+    const sequence = await this.owned(tenant, id);
+    const preview = await this.preview(tenant, id, { mode: 'email', nodeId: data.nodeId, recipient: data.recipient }) as { variants: Record<string, { subject: string; html: string; text: string; missing: string[] }> };
+    const rendered = preview.variants[data.variant] ?? preview.variants.A;
+    if (rendered.missing.length) throw new BadRequestError(`Missing personalization: ${rendered.missing.join(', ')}. Add a fallback first.`);
+    await SequenceService.sender(tenant, sequence.config.provider);
+    const subject = `[Test] ${rendered.subject}`.slice(0, 998);
+    if (sequence.config.provider === 'gmail') {
+      await GmailIntegrationService.sendRichMessage(tenant, { to: tenant.email, subject, text: rendered.text, html: rendered.html, fromName: sequence.config.senderName || undefined, replyTo: sequence.config.replyTo || undefined });
+    } else {
+      await OutlookIntegrationService.sendRichMessage(tenant, sequence.config.provider, { to: tenant.email, subject, html: rendered.html, replyTo: sequence.config.replyTo || undefined });
+    }
+    return { sentTo: tenant.email };
+  }
+
+  // ─── Analytics ─────────────────────────────────────────────────────────────
+
+  static async analytics(tenant: TenantContext, id: string, input: { from?: string | null; to?: string | null }) {
+    const sequence = await Repo.get(tenant.workspaceId, id);
+    if (!sequence) throw new NotFoundError('Sequence not found');
+    const to = input.to ? new Date(`${input.to}T00:00:00Z`) : new Date();
+    const end = input.to ? new Date(to.getTime() + 86_400_000) : new Date(Date.now() + 60_000);
+    const from = input.from ? new Date(`${input.from}T00:00:00Z`) : new Date(end.getTime() - 30 * 86_400_000);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(end.getTime()) || from >= end) throw new BadRequestError('Choose a valid date range');
+    if (end.getTime() - from.getTime() > 366 * 86_400_000) throw new BadRequestError('Choose a range of at most one year');
+    const data = await SequenceInsightsRepository.analytics(tenant.workspaceId, id, from, end);
+    return { from: from.toISOString(), to: end.toISOString(), ...data };
   }
 
   static async history(tenant: TenantContext, id: string, recipientId: string) {

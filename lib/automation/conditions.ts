@@ -7,7 +7,7 @@ function fieldValue(rule: ConditionRule, lead: EngineLead, now: Date): string | 
     case 'daysSinceUpdate': return Math.floor((now.getTime() - new Date(lead.updatedAt).getTime()) / DAY_MS);
     case 'hasEmail': return Boolean(lead.email?.trim());
     case 'score': return lead.score;
-    case 'replied': return lead.extra?.replied === 'true';
+    case 'replied': case 'bounced': case 'autoReplied': case 'meetingBooked': return lead.extra?.[rule.field] === 'true';
     case 'lastTask': return lead.extra?.lastTask ?? null;
     default: return lead[rule.field] ?? null;
   }

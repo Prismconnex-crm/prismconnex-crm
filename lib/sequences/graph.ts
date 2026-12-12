@@ -1,4 +1,5 @@
 import { validateGraph, type GraphError } from '@/lib/automation/graph';
+import { SEQUENCE_PERSONALIZATION_VARIABLES } from '@/lib/automation/personalize';
 import {
   SEQUENCE_ACTION_TYPES, SEQUENCE_START, TASK_NODE_TYPES, isSequenceStart,
   type SequenceGraph, type SequenceNode,
@@ -9,23 +10,50 @@ export function startNodeOf(graph: SequenceGraph): SequenceNode | null {
   return starts.length === 1 ? starts[0] : null;
 }
 
-function completeness(graph: { nodes: { id: string; type: string; config: unknown }[] }): GraphError[] {
+export type SequenceValidationContext = {
+  /** False when the sequence has no event date; event-relative waits then cannot run. Undefined skips the check. */
+  hasEvent?: boolean;
+};
+
+const VARIABLE = /{{\s*([A-Za-z]+)\s*}}/g;
+/** Placeholders that no recipient can ever fill (typos such as {{FristName}}). */
+export function unknownVariables(text: string): string[] {
+  const known = new Set<string>(SEQUENCE_PERSONALIZATION_VARIABLES);
+  return Array.from(new Set(Array.from(text.matchAll(VARIABLE), (m) => m[1]).filter((v) => !known.has(v))));
+}
+
+export function isEventDelay(config: unknown): config is { mode: 'event'; offsetDays: number; hour: number } {
+  return (config as { mode?: string } | null)?.mode === 'event';
+}
+
+function completeness(graph: { nodes: { id: string; type: string; config: unknown }[] }, context: SequenceValidationContext): GraphError[] {
   const errors: GraphError[] = [];
-  if (!graph.nodes.some((n) => (SEQUENCE_ACTION_TYPES as readonly string[]).includes(n.type))) errors.push({ message: 'Add at least one email or task' });
+  if (!graph.nodes.some((n) => (SEQUENCE_ACTION_TYPES as readonly string[]).includes(n.type) && n.type !== 'notify')) errors.push({ message: 'Add at least one email or task' });
   for (const node of graph.nodes) {
-    const c = node.config as { subject?: string; body?: string; title?: string; assignee?: string; userId?: string };
-    if (node.type === 'send_email' && (!c.subject?.trim() || !c.body?.trim())) errors.push({ nodeId: node.id, message: 'Add a subject and message' });
+    const c = node.config as { subject?: string; body?: string; title?: string; assignee?: string; userId?: string; message?: string; recipient?: string; variantB?: { subject?: string; body?: string } };
+    if (node.type === 'send_email') {
+      if (!c.subject?.trim() || !c.body?.trim()) errors.push({ nodeId: node.id, message: 'Add a subject and message' });
+      if (c.variantB && (!c.variantB.subject?.trim() || !c.variantB.body?.trim())) errors.push({ nodeId: node.id, message: 'Variant B needs a subject and message' });
+      const unknown = unknownVariables(`${c.subject ?? ''} ${c.body ?? ''} ${c.variantB?.subject ?? ''} ${c.variantB?.body ?? ''}`);
+      if (unknown.length) errors.push({ nodeId: node.id, message: `Unknown variable ${unknown.map((v) => `{{${v}}}`).join(', ')}` });
+    }
     if ((TASK_NODE_TYPES as readonly string[]).includes(node.type)) {
       if (!c.title?.trim()) errors.push({ nodeId: node.id, message: 'Add a task title' });
       if (c.assignee === 'user' && !c.userId) errors.push({ nodeId: node.id, message: 'Choose a team member' });
     }
+    if (node.type === 'notify') {
+      if (!c.message?.trim()) errors.push({ nodeId: node.id, message: 'Add the notification message' });
+      if (c.recipient === 'user' && !c.userId) errors.push({ nodeId: node.id, message: 'Choose a team member' });
+    }
+    if (node.type === 'delay' && isEventDelay(node.config) && context.hasEvent === false)
+      errors.push({ nodeId: node.id, message: 'Choose the event and its start date in Settings' });
   }
   return errors;
 }
 
 /** Structural rules shared with Automation plus what an active sequence needs. */
-export function validateSequenceGraph(graph: SequenceGraph) {
-  return validateGraph(graph, { isStart: isSequenceStart, checks: completeness });
+export function validateSequenceGraph(graph: SequenceGraph, context: SequenceValidationContext = {}) {
+  return validateGraph(graph, { isStart: isSequenceStart, checks: (g) => completeness(g, context) });
 }
 
 const at = (x: number, y: number) => ({ x, y });

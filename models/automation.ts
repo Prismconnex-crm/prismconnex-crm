@@ -6,10 +6,12 @@ import { LEAD_SOURCES, LEAD_STATUSES } from '@/models/lead';
 export const TRIGGER_TYPES = [
   'lead.created', 'lead.assigned', 'lead.status_changed', 'lead.score_changed',
   'lead.follow_up_due', 'deal.created', 'schedule',
+  // Emitted by Sequence Studio for lead recipients (services/sequence-events.ts).
+  'sequence.replied', 'sequence.completed', 'sequence.meeting_booked',
 ] as const;
 /** Shown disabled in the palette until the slice that produces these events ships. */
 export const FUTURE_TRIGGER_TYPES = [
-  'sequence.replied', 'email.received', 'email.engaged', 'sequence.completed',
+  'email.received', 'email.engaged',
   'event.approaching', 'meeting.booked', 'task.completed', 'contact.created', 'company.created',
 ] as const;
 export const ACTION_TYPES = [
@@ -43,8 +45,13 @@ export const CONDITION_FIELDS = [
 export const CONDITION_OPERATORS = [
   'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'not_contains', 'is_empty', 'is_not_empty', 'in',
 ] as const;
-/** Engagement facts only Sequence Studio can know (reply detection, task outcome). */
-export const ENGAGEMENT_CONDITION_FIELDS = ['replied', 'lastTask'] as const;
+/**
+ * Engagement facts only Sequence Studio can know: reply detection, task
+ * outcome, detected bounce (Gmail only), out-of-office auto-reply and a meeting
+ * with the person on the workspace calendar. Unknown provider data is never
+ * reported as true.
+ */
+export const ENGAGEMENT_CONDITION_FIELDS = ['replied', 'lastTask', 'bounced', 'autoReplied', 'meetingBooked'] as const;
 export type ConditionField = (typeof CONDITION_FIELDS)[number] | (typeof ENGAGEMENT_CONDITION_FIELDS)[number];
 export type ConditionOperator = (typeof CONDITION_OPERATORS)[number];
 
@@ -93,6 +100,9 @@ export const NODE_CONFIG_SCHEMAS = {
   'lead.follow_up_due': z.object(entry).strict(),
   'deal.created': z.object(entry).strict(),
   schedule: z.object({ ...entry, schedule: ScheduleSchema }).strict(),
+  'sequence.replied': z.object({ ...entry, sequenceId: z.string().max(200).optional() }).strict(),
+  'sequence.completed': z.object({ ...entry, sequenceId: z.string().max(200).optional() }).strict(),
+  'sequence.meeting_booked': z.object({ ...entry, sequenceId: z.string().max(200).optional() }).strict(),
   condition: ConditionGroupSchema,
   delay: z.object({ amount: z.number().int().min(1).max(365), unit: z.enum(['minutes', 'hours', 'days']) }).strict(),
   notify: z.object({ recipient: z.enum(['owner', 'user']), userId: id.optional(), title: text(180).min(1), message: text(500).optional(), ...approval }).strict(),
@@ -212,6 +222,8 @@ export type AutomationEvent = {
   workspaceId: string; trigger: TriggerType; lead: EngineLead;
   previous?: { status?: string; score?: number; ownerId?: string | null };
   occurredAt: string; causedBy?: CausedBy; dealId?: string; occurrenceKey?: string;
+  /** Sequence triggers: which sequence produced the event. */
+  sequenceId?: string;
 };
 
 export const LEAD_SOURCE_OPTIONS = LEAD_SOURCES;

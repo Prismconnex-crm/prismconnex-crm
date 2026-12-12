@@ -6,6 +6,9 @@ import { hasPermission, Role } from '@/lib/rbac/authorize';
 import { renderStep } from '@/lib/sequences/workflow';
 import { NotificationService } from '@/services/notification.service';
 import { SequenceGraphRunner } from '@/services/sequence-graph-runner';
+import { SequenceInsightsRepository } from '@/repositories/sequence-insights.repository';
+
+export const HEARTBEAT = 'sequences';
 
 export class SequenceDispatchService {
   /**
@@ -14,8 +17,20 @@ export class SequenceDispatchService {
    * one-minute schedule, so ticks rarely overlap; overlapping workers are still
    * safe because every claim is an atomic reservation.
    */
-  static async dispatch({ budgetMs = 50_000, maxClaims = 200 } = {}) {
+  static async dispatch(options: { budgetMs?: number; maxClaims?: number } = {}) {
     if (!sequenceDispatcherEnabled()) return { processed: 0, enabled: false };
+    await SequenceInsightsRepository.beat(HEARTBEAT, { started: true });
+    try {
+      const result = await this.drain(options);
+      await SequenceInsightsRepository.beat(HEARTBEAT, { succeeded: { processed: result.processed } });
+      return result;
+    } catch (error) {
+      await SequenceInsightsRepository.beat(HEARTBEAT, { error: error instanceof Error ? error.message : 'Dispatcher failed' });
+      throw error;
+    }
+  }
+
+  private static async drain({ budgetMs = 50_000, maxClaims = 200 } = {}) {
     const started = Date.now();
     let processed = 0;
     // Linear and graph recipients take turns so neither starves the other.

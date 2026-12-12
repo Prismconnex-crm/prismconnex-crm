@@ -16,11 +16,12 @@ export type GraphSequence = Omit<SequenceRecord, 'config'> & { config: GraphSequ
 export type GraphClaim = { sequence: GraphSequence; recipient: GraphRecipient };
 export type RecipientKey = { id: string; workspaceId: string; enrollment: number };
 export type RecipientPatch = {
-  status: 'active' | 'completed' | 'stopped' | 'replied' | 'review';
+  status: 'active' | 'completed' | 'stopped' | 'replied' | 'review' | 'paused';
   cursor: string | null; nextAt?: Date; note?: string | null; context?: Record<string, string>;
 };
 
-const OPEN = ['active', 'processing', 'review'];
+/** Still enrolled: blocks duplicates and counts for exclusivity. 'paused' is a per-recipient hold. */
+const OPEN = ['active', 'processing', 'review', 'paused'];
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const iso = (value: string | null) => (value ? utcDatabaseTimestamp(value) : null);
 
@@ -210,7 +211,7 @@ export class SequenceGraphRepository {
 
   /** Stops a person's open enrollment in one sequence (Automation "remove from sequence"). */
   static async stopByEmail(workspaceId: string, sequenceId: string, email: string, note: string) {
-    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND lower(data->>'email')=${email.trim().toLowerCase()} AND status IN ('active','review')`;
+    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND lower(data->>'email')=${email.trim().toLowerCase()} AND status IN ('active','review','paused')`;
   }
 
   static async stepStatus(key: RecipientKey, nodeId: string): Promise<string | null> {
@@ -228,8 +229,82 @@ export class SequenceGraphRepository {
     await prisma.$transaction(async (tx) => {
       const count = await tx.$executeRaw`UPDATE "Sequence" SET status='deleted',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND config->>'mode'='graph' AND config->>'ownerId'=${ownerId} AND status<>'deleted'`;
       if (!count) throw new NotFoundError('Sequence not found');
-      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence deleted',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','review')`;
+      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence deleted',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','review','paused')`;
     });
+  }
+
+  /** The system paused a live sequence (e.g. its mailbox disconnected); the reason shows in the UI. */
+  static async pauseForSystem(workspaceId: string, id: string, reason: string): Promise<boolean> {
+    const count = await prisma.$executeRaw`UPDATE "Sequence" SET status='paused',config=jsonb_set(config,'{pauseReason}',to_jsonb(${reason}::text)),"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND status='active' AND config->>'mode'='graph'`;
+    return count > 0;
+  }
+
+  static async resume(workspaceId: string, id: string) {
+    const count = await prisma.$executeRaw`UPDATE "Sequence" SET status='active',config=config-'pauseReason',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND status='paused' AND config->>'mode'='graph'`;
+    if (!count) throw new ConflictError('Sequence status changed. Refresh and try again.');
+  }
+
+  /** Recipients waiting for an event-relative step are re-checked now (after the event date changed). */
+  static async wakeEventWaiters(workspaceId: string, sequenceId: string) {
+    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET "nextAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND status='active' AND context->>'eventWait' IS NOT NULL`;
+  }
+
+  /** Archive keeps everything but stops open recipients; unarchive returns live sequences as paused. */
+  static async archive(workspaceId: string, id: string) {
+    await prisma.$transaction(async (tx) => {
+      const count = await tx.$executeRaw`UPDATE "Sequence" SET config=jsonb_set(config,'{archivedFrom}',to_jsonb(status)),status='archived',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND config->>'mode'='graph' AND status IN ('draft','active','paused','completed')`;
+      if (!count) throw new ConflictError('Sequence status changed. Refresh and try again.');
+      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence archived',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','review','paused')`;
+    });
+  }
+
+  static async unarchive(workspaceId: string, id: string) {
+    const count = await prisma.$executeRaw`UPDATE "Sequence" SET status=CASE WHEN config->>'archivedFrom'='draft' THEN 'draft' WHEN config->>'archivedFrom'='completed' THEN 'completed' ELSE 'paused' END,config=config-'archivedFrom',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND status='archived' AND config->>'mode'='graph'`;
+    if (!count) throw new ConflictError('Sequence status changed. Refresh and try again.');
+  }
+
+  /** When this sequence last started or finished a send (for the gap between emails). */
+  static async lastSendAt(workspaceId: string, sequenceId: string): Promise<Date | null> {
+    const rows = await prisma.$queryRaw<{ at: Date | null }[]>`SELECT max(l."updatedAt") AS at FROM "SequenceStepLog" l JOIN "SequenceRecipient" r ON r.id=l."recipientId" WHERE l."workspaceId"=${workspaceId} AND r."sequenceId"=${sequenceId} AND l."nodeType"='send_email' AND l.status IN ('running','succeeded','uncertain')`;
+    const at = rows[0]?.at;
+    return at ? new Date(utcDatabaseTimestamp(new Date(at).toISOString())) : null;
+  }
+
+  /** A meeting with this person on the workspace calendar, created after `since`. */
+  static async meetingSince(workspaceId: string, email: string, since: Date): Promise<boolean> {
+    const rows = await prisma.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM "WorkspaceCalendarEvent" e WHERE e."workspaceId"=${workspaceId} AND e."createdAt">=${since} AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(e.data->'attendees','[]'::jsonb)) a WHERE lower(a->>'email')=${email.trim().toLowerCase()}) LIMIT 1`;
+    return rows.length > 0;
+  }
+
+  /** Workspace-wide block (unsubscribe, hard bounce) and stop every open enrollment of the address. */
+  static async suppress(workspaceId: string, email: string, note: string, outcome: 'bounced' | 'unsubscribed' = 'bounced') {
+    const address = email.trim().toLowerCase();
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`INSERT INTO "SequenceSuppression" ("workspaceId","email") VALUES (${workspaceId},${address}) ON CONFLICT DO NOTHING`;
+      return tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},context=jsonb_set(COALESCE(context,'{}'::jsonb),'{outcome}',to_jsonb(${outcome}::text)),"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND lower(data->>'email')=${address} AND status IN ('active','review','paused')`;
+    });
+  }
+
+  /** Bulk pause / resume / stop; each row only moves from a status the action applies to. */
+  static async bulkRecipients(workspaceId: string, sequenceId: string, ids: string[], action: 'pause' | 'resume' | 'stop'): Promise<number> {
+    if (!ids.length) return 0;
+    if (action === 'pause') return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='paused',note='Paused by sequence owner',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status='active' AND version IS NOT NULL`;
+    if (action === 'resume') return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='active',note='Resumed by sequence owner',"nextAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status='paused' AND version IS NOT NULL`;
+    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',cursor=NULL,note='Stopped by sequence owner',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status IN ('active','review','paused') AND version IS NOT NULL`;
+  }
+
+  /** One page of recipients with search and a status filter. */
+  static async recipientPage(workspaceId: string, sequenceId: string, query: { q: string; status: string; page: number; pageSize: number }) {
+    const like = `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`).toLowerCase()}%`;
+    const search = query.q ? Prisma.sql`AND (lower(data->>'email') LIKE ${like} OR lower(coalesce(data->>'firstName','')) LIKE ${like} OR lower(coalesce(data->>'companyName','')) LIKE ${like})` : Prisma.empty;
+    const status = query.status === 'all' ? Prisma.empty : query.status === 'active' ? Prisma.sql`AND status IN ('active','processing')` : Prisma.sql`AND status=${query.status}`;
+    const where = Prisma.sql`"workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} ${search} ${status}`;
+    const [rows, total, counts] = await Promise.all([
+      prisma.$queryRaw<GraphRecipient[]>`SELECT * FROM "SequenceRecipient" WHERE ${where} ORDER BY "updatedAt" DESC, id LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
+      prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count FROM "SequenceRecipient" WHERE ${where}`,
+      prisma.$queryRaw<{ status: string; count: number }[]>`SELECT status,count(*)::int AS count FROM "SequenceRecipient" WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} GROUP BY status`,
+    ]);
+    return { recipients: json(rows).map(normalise), total: total[0]?.count ?? 0, counts: Object.fromEntries(counts.map((c) => [c.status, c.count])) as Record<string, number> };
   }
 
   // ─── History ───────────────────────────────────────────────────────────────

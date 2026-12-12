@@ -17,7 +17,10 @@ describe('sequence graph model', () => {
   });
 
   it('settings default to stop on reply, stop on converted/lost, exclusive, no re-enrollment', () => {
-    expect(SequenceGraphSettingsSchema.parse({})).toEqual({ stopOnReply: true, stopOnStatuses: ['CONVERTED', 'LOST'], reenroll: { mode: 'never' }, exclusive: true });
+    expect(SequenceGraphSettingsSchema.parse({})).toEqual({
+      stopOnReply: true, stopOnStatuses: ['CONVERTED', 'LOST'], reenroll: { mode: 'never' }, exclusive: true,
+      stopOnMeeting: true, bounce: 'suppress', autoReplies: 'stop', unsubscribeLink: true, notifyOnReply: true, notifyOnReview: true,
+    });
   });
 
   it('a graph draft carries the existing sending settings plus the graph', () => {
