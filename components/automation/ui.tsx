@@ -61,6 +61,11 @@ const TONES: Record<string, string> = {
   running: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
   awaiting_approval: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
   failed: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+  review: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',
+  uncertain: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',
+  replied: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300',
+  completed: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
+  processing: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
 };
 
 export function StatusBadge({ status }: { status: string }) {

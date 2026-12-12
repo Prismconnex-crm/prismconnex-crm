@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Copy, History, Loader2, Pause, Play, Save, Settings2, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, CheckCircle2, Copy, Eye, History, Loader2, Pause, Play, Save, Settings2, Trash2 } from 'lucide-react';
 import type { GraphLike, GraphNodeLike } from '@/lib/automation/graph';
 import { validateSequenceGraph } from '@/lib/sequences/graph';
 import {
@@ -17,6 +17,9 @@ import { ConfirmDialog, Field, RequestError, StatusBadge, button, card, formatDa
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SequenceNodeInspector } from './sequence-node-inspector';
 import { SequenceRecipientsPanel, type GraphRecipientRow } from './sequence-recipients-panel';
+import { SequencePreviewDialog } from './sequence-preview-dialog';
+import { SequenceAnalyticsPanel } from './sequence-analytics-panel';
+import { SequenceEventPicker } from './sequence-event-picker';
 
 export type GraphDetail = {
   sequence: { id: string; name: string; status: string; config: GraphSequenceConfig };
@@ -37,17 +40,16 @@ export const SEQUENCE_CATALOG: FlowCatalog = {
   emptyHint: 'Drag steps from the left, then connect them from the dot below each step.',
   validMessage: 'Sequence is valid and ready to activate',
 };
-const validate = (graph: GraphLike) => validateSequenceGraph(graph as SequenceGraph);
 const PROVIDERS: Record<SequenceProvider, string> = { gmail: 'Gmail', outlook: 'Outlook Mail', microsoft365: 'Microsoft 365' };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-type Tab = 'Builder' | 'Recipients' | 'Activity';
+type Tab = 'Builder' | 'Recipients' | 'Activity' | 'Analytics';
 
 type Props = {
-  id: string; senders: SenderOption[]; dispatcherEnabled: boolean;
+  id: string; senders: SenderOption[]; dispatcherEnabled: boolean; unsubscribeConfigured: boolean;
   onBack: () => void; onChanged: () => void; onOpen: (id: string) => void;
 };
 
-export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, onChanged, onOpen }: Props) {
+export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscribeConfigured, onBack, onChanged, onOpen }: Props) {
   const [detail, setDetail] = useState<GraphDetail | null>(null);
   const [config, setConfig] = useState<GraphSequenceConfig | null>(null);
   const [graph, setGraph] = useState<SequenceGraph | null>(null);
@@ -60,10 +62,11 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
   const [showSettings, setShowSettings] = useState(false);
   const [clearSelection, setClearSelection] = useState(0);
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'delete' | 'pause'>(null);
+  const [confirm, setConfirm] = useState<null | 'delete' | 'pause' | 'archive'>(null);
+  const [previewNode, setPreviewNode] = useState<string | null | undefined>(undefined);
   const [members, setMembers] = useState<Member[]>([]);
 
-  const notify = (text: string, tone: 'ok' | 'error' = 'ok') => setMessage({ text, tone });
+  const notify = useCallback((text: string, tone: 'ok' | 'error' = 'ok') => setMessage({ text, tone }), []);
   const load = useCallback(async (resetCanvas = true) => {
     const data = await request<GraphDetail>(`/api/sequences/graph/${id}`);
     setDetail(data);
@@ -76,13 +79,21 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
   useEffect(() => {
     load().catch((e) => notify(e instanceof Error ? e.message : 'Could not load the sequence', 'error'));
     request<{ members: Member[] }>('/api/workspace/members').then((r) => setMembers(r.members)).catch(() => undefined);
-  }, [load]);
+  }, [load, notify]);
 
   const onGraphChange = useCallback((next: GraphLike, edited: boolean) => {
     setGraph(next as SequenceGraph);
     if (edited) setDirty(true);
   }, []);
-  const validation = useMemo(() => (graph ? validateSequenceGraph(graph) : { valid: false, errors: [] }), [graph]);
+  const hasEvent = Boolean(config?.event);
+  const validate = useCallback((g: GraphLike) => validateSequenceGraph(g as SequenceGraph, { hasEvent }), [hasEvent]);
+  const validation = useMemo(() => (graph ? validate(graph) : { valid: false, errors: [] }), [graph, validate]);
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   if (!detail || !config || !graph) {
     return (
@@ -94,15 +105,16 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
 
   const status = detail.sequence.status;
   const canManage = detail.canManage;
-  const readOnly = !canManage;
+  const archived = status === 'archived';
+  const readOnly = !canManage || archived;
   const patch = (p: Partial<GraphSequenceConfig>) => { setConfig({ ...config, ...p }); setDirty(true); };
   const setSettings = (p: Partial<SequenceGraphSettings>) => patch({ settings: { ...config.settings, ...p } });
 
   async function save(): Promise<GraphSequenceConfig | null> {
     setBusy('save');
     try {
-      const { ownerId: _o, revision, publishedVersion: _p, senderEmail: _s, connectionId: _c, launchedAt: _l, ...draft } = config!;
-      void _o; void _p; void _s; void _c; void _l;
+      const { ownerId: _o, revision, publishedVersion: _p, senderEmail: _s, connectionId: _c, launchedAt: _l, pauseReason: _r, archivedFrom: _a, ...draft } = config!;
+      void _o; void _p; void _s; void _c; void _l; void _r; void _a;
       await request(`/api/sequences/graph/${id}`, { method: 'PATCH', body: JSON.stringify({ ...draft, graph, recipients: draft.recipients ?? [], expectedRevision: revision }) });
       const fresh = await load(false);
       notify(validation.valid ? 'Draft saved' : 'Draft saved. Fix the highlighted steps before activating.');
@@ -112,7 +124,7 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
     finally { setBusy(null); }
   }
 
-  async function act(action: 'activate' | 'publish' | 'pause' | 'resume' | 'duplicate') {
+  async function act(action: 'activate' | 'publish' | 'pause' | 'resume' | 'duplicate' | 'archive' | 'unarchive') {
     let revision = config!.revision;
     if ((action === 'activate' || action === 'publish') && dirty) {
       const saved = await save();
@@ -128,7 +140,7 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
       onChanged();
       if (action === 'activate') notify(`Version ${result?.version} is live. ${result?.added ?? 0} recipient(s) enrolled${result?.skipped?.length ? `, ${result.skipped.length} skipped` : ''}.`);
       else if (action === 'publish') notify(`Version ${result?.version} published. New enrollments use it; people already in the sequence keep their version.`);
-      else notify(action === 'pause' ? 'Sequence paused. Nothing is sent until you resume.' : 'Sequence resumed');
+      else notify({ pause: 'Sequence paused. Nothing is sent until you resume.', resume: 'Sequence resumed', archive: 'Sequence archived. Everyone still in it was stopped.', unarchive: 'Sequence restored from the archive.' }[action as 'pause'] ?? 'Done');
     } catch (e) {
       const details = e instanceof RequestError ? (e.details as { errors?: { message: string }[] } | undefined) : undefined;
       if (details?.errors?.length) setProblems(details.errors.map((x) => x.message));
@@ -175,7 +187,16 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
           ))}
         </div>
       </Field>
-      <Field title="Daily limit for this mailbox" hint="Shared with your other sequences."><input type="number" min={1} max={500} className={input} disabled={readOnly} value={config.dailyLimit} onChange={(e) => patch({ dailyLimit: Math.min(500, Math.max(1, Number(e.target.value) || 1)) })} /></Field>
+      <Field title="Daily limit for this mailbox" hint="Shared with your other sequences (rolling 24 hours)."><input type="number" min={1} max={500} className={input} disabled={readOnly} value={config.dailyLimit} onChange={(e) => patch({ dailyLimit: Math.min(500, Math.max(1, Number(e.target.value) || 1)) })} /></Field>
+      <Field title="Minimum minutes between emails" hint="Spreads sends out; 0 sends as fast as the scheduler allows."><input type="number" min={0} max={240} className={input} disabled={readOnly} value={config.minGapMinutes ?? 0} onChange={(e) => patch({ minGapMinutes: Math.min(240, Math.max(0, Math.trunc(Number(e.target.value)) || 0)) })} /></Field>
+      <Field title="Sender name" hint={config.provider === 'gmail' ? 'Shown as the From name. Blank uses your Google account name.' : 'Microsoft sends with the mailbox display name; this is not used.'}>
+        <input className={input} disabled={readOnly || config.provider !== 'gmail'} maxLength={100} value={config.senderName ?? ''} onChange={(e) => patch({ senderName: e.target.value.replace(/["<>\r\n]/g, '') })} />
+      </Field>
+      <Field title="Reply-to address (optional)"><input type="email" className={input} disabled={readOnly} value={config.replyTo ?? ''} placeholder="Replies go to the sending mailbox" onChange={(e) => patch({ replyTo: e.target.value.trim() })} /></Field>
+      <Field title="Meeting link (optional)" hint="Fills {{MeetingLink}}. Must start with https://"><input className={input} disabled={readOnly} value={config.meetingLink ?? ''} placeholder="https://cal.example.com/you" onChange={(e) => patch({ meetingLink: e.target.value.trim() })} /></Field>
+
+      <h3 className="pt-2 text-[14px] font-semibold text-slate-800 dark:text-slate-100">Event</h3>
+      <SequenceEventPicker value={config.event ?? null} disabled={readOnly} onChange={(event) => patch({ event, ...(event ? { eventName: event.name } : {}) })} />
 
       <h3 className="pt-2 text-[14px] font-semibold text-slate-800 dark:text-slate-100">Stopping and enrollment</h3>
       <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" disabled={readOnly} checked={config.settings.stopOnReply} onChange={(e) => setSettings({ stopOnReply: e.target.checked })} />
@@ -188,6 +209,20 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
           ))}
         </div>
       </Field>
+      <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" disabled={readOnly} checked={config.settings.stopOnMeeting} onChange={(e) => setSettings({ stopOnMeeting: e.target.checked })} />
+        <span>Stop when a meeting is booked<span className="block text-[12px] text-slate-500">Checks your connected calendar for an event with this person.</span></span></label>
+      <Field title="Out-of-office replies" hint="Detected from auto-reply headers and common subjects.">
+        <select className={input} disabled={readOnly} value={config.settings.autoReplies} onChange={(e) => setSettings({ autoReplies: e.target.value as 'stop' | 'continue' })}>
+          <option value="stop">Treat as a reply (stop)</option><option value="continue">Ignore and keep going</option>
+        </select>
+      </Field>
+      <Field title="Hard bounces" hint={config.provider === 'gmail' ? 'Found from bounce notices in the Gmail mailbox.' : 'Outlook / Microsoft 365 bounces cannot be read reliably, so they are not acted on.'}>
+        <select className={input} disabled={readOnly} value={config.settings.bounce} onChange={(e) => setSettings({ bounce: e.target.value as 'stop' | 'suppress' })}>
+          <option value="suppress">Stop and suppress the address workspace-wide</option><option value="stop">Stop this sequence only</option>
+        </select>
+      </Field>
+      <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" disabled={readOnly} checked={config.settings.unsubscribeLink} onChange={(e) => setSettings({ unsubscribeLink: e.target.checked })} />
+        <span>Add an unsubscribe link<span className="block text-[12px] text-slate-500">{unsubscribeConfigured ? 'One click suppresses the address in this workspace.' : 'Not configured on the server (APP_URL and SEQUENCE_UNSUBSCRIBE_SECRET); a “reply to stop” line is used instead.'}</span></span></label>
       <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" disabled={readOnly} checked={config.settings.exclusive} onChange={(e) => setSettings({ exclusive: e.target.checked })} />
         <span>Skip people already in another active sequence</span></label>
       <Field title="Re-enrollment" hint="Replied or suppressed people are never re-enrolled.">
@@ -198,7 +233,10 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
       {config.settings.reenroll.mode === 'after_days' && (
         <Field title="Days after their last run ended"><input type="number" min={1} max={365} className={input} disabled={readOnly} value={config.settings.reenroll.days} onChange={(e) => setSettings({ reenroll: { mode: 'after_days', days: Math.min(365, Math.max(1, Number(e.target.value) || 1)) } })} /></Field>
       )}
-      {status !== 'draft' && <p className="rounded-lg bg-slate-50 p-2 text-[12px] text-slate-600 dark:bg-[#0B1424] dark:text-slate-400">Stopping and re-enrollment settings apply from the next published version.</p>}
+      <h3 className="pt-2 text-[14px] font-semibold text-slate-800 dark:text-slate-100">Notifications</h3>
+      <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" disabled={readOnly} checked={config.settings.notifyOnReply} onChange={(e) => setSettings({ notifyOnReply: e.target.checked })} /><span>Notify me when someone replies or books a meeting</span></label>
+      <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" disabled={readOnly} checked={config.settings.notifyOnReview} onChange={(e) => setSettings({ notifyOnReview: e.target.checked })} /><span>Notify me when a step needs review</span></label>
+      {status !== 'draft' && <p className="rounded-lg bg-slate-50 p-2 text-[12px] text-slate-600 dark:bg-[#0B1424] dark:text-slate-400">Stopping, bounce and notification settings apply from the next published version. Sending hours, limits and the event date apply at once after you save.</p>}
     </aside>
   );
 
@@ -212,12 +250,15 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
         {dirty && <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">Unsaved changes</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button type="button" className={button} onClick={() => { setTab('Builder'); setShowSettings((s) => !s); setClearSelection((n) => n + 1); }}><Settings2 className="h-4 w-4" /> Settings</button>
+          <button type="button" className={button} onClick={() => setPreviewNode(null)}><Eye className="h-4 w-4" /> Preview</button>
           <button type="button" className={button} onClick={() => setVersionsOpen(true)}><History className="h-4 w-4" /> Versions</button>
           {canManage && <button type="button" className={button} disabled={!!busy} onClick={() => act('duplicate')}><Copy className="h-4 w-4" /> Duplicate</button>}
-          {canManage && <button type="button" className={button} disabled={!!busy || !dirty} onClick={() => void save()}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save draft</button>}
+          {canManage && !archived && <button type="button" className={button} disabled={!!busy || !dirty} onClick={() => void save()}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save draft</button>}
           {canManage && status === 'active' && <button type="button" className={button} disabled={!!busy} onClick={() => setConfirm('pause')}><Pause className="h-4 w-4" /> Pause</button>}
           {canManage && status === 'paused' && <button type="button" className={button} disabled={!!busy} onClick={() => act('resume')}><Play className="h-4 w-4" /> Resume</button>}
-          {canManage && (
+          {canManage && archived && <button type="button" className={button} disabled={!!busy} onClick={() => act('unarchive')}><ArchiveRestore className="h-4 w-4" /> Unarchive</button>}
+          {canManage && !archived && status !== 'draft' && <button type="button" className={button} disabled={!!busy} onClick={() => setConfirm('archive')}><Archive className="h-4 w-4" /> Archive</button>}
+          {canManage && !archived && (
             <button type="button" className={primary} disabled={!!busy || !validation.valid || (status === 'draft' && !dispatcherEnabled)} onClick={() => act(status === 'draft' ? 'activate' : 'publish')}
               title={!validation.valid ? 'Fix the highlighted problems first' : status === 'draft' && !dispatcherEnabled ? 'The sequence dispatcher is not enabled on the server yet' : undefined}>
               {busy === 'activate' || busy === 'publish' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {status === 'draft' ? 'Activate' : 'Publish changes'}
@@ -227,6 +268,13 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
         </div>
       </div>
 
+      {status === 'paused' && config.pauseReason && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span><b>Paused automatically:</b> {config.pauseReason} <a href="/app/integrations" className="underline">Open Integrations</a></span>
+        </div>
+      )}
+      {archived && <div className="rounded-lg bg-slate-100 px-3 py-2 text-[13px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">This sequence is archived and read-only. Unarchive it to edit; live sequences come back paused.</div>}
+      {status === 'draft' && !dispatcherEnabled && <div className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Scheduled sending is not enabled on this server, so this draft cannot be activated yet. You can still build, preview and send tests to yourself.</div>}
       {message && (
         <div role={message.tone === 'error' ? 'alert' : 'status'} className={`rounded-lg px-3 py-2 text-[13px] ${message.tone === 'error' ? 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300' : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300'}`}>
           {message.text}
@@ -236,10 +284,10 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
       )}
 
       <nav className="flex gap-1 border-b border-slate-200 dark:border-[#22304A]" role="tablist" aria-label="Sequence sections">
-        {(['Builder', 'Recipients', 'Activity'] as Tab[]).map((t) => (
+        {(['Builder', 'Recipients', 'Activity', 'Analytics'] as Tab[]).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={`-mb-px border-b-2 px-3 py-2 text-[13px] font-medium ${tab === t ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
-            {t}{t === 'Recipients' ? ` (${detail.recipients.length})` : ''}
+            {t}
           </button>
         ))}
       </nav>
@@ -249,7 +297,7 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
           <FlowCanvas
             key={canvasKey} catalog={SEQUENCE_CATALOG} initialGraph={graph} readOnly={readOnly} validate={validate}
             onChange={onGraphChange} clearSelection={clearSelection} onSelect={(nodeId) => { if (nodeId) setShowSettings(false); }}
-            renderInspector={(args) => <SequenceNodeInspector {...args} readOnly={readOnly} members={members} />}
+            renderInspector={(args) => <SequenceNodeInspector {...args} readOnly={readOnly} members={members} hasEvent={hasEvent} onPreview={(nodeId) => setPreviewNode(nodeId)} />}
             sidePanel={showSettings ? settingsPanel : null}
           />
         </div>
@@ -257,9 +305,10 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
 
       {tab === 'Recipients' && (
         <SequenceRecipientsPanel
-          sequenceId={id} status={status} canManage={canManage} graph={graph} recipients={detail.recipients}
+          sequenceId={id} status={status} canManage={canManage && !archived} graph={graph}
           draftRecipients={config.recipients ?? []} onDraftRecipients={(recipients) => patch({ recipients })}
-          onChanged={() => void load(false)} notify={notify}
+          revision={config.revision} dirty={dirty}
+          onChanged={() => { if (!dirty) void load(false); onChanged(); }} notify={notify}
         />
       )}
 
@@ -285,6 +334,12 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, onBack, on
 
       <ConfirmDialog open={confirm === 'delete'} title="Delete this sequence?" destructive confirm="Delete"
         body="Everyone still in the sequence is stopped and nothing more is sent. Their history is kept." onConfirm={remove} onClose={() => setConfirm(null)} />
+      {tab === 'Analytics' && <SequenceAnalyticsPanel sequenceId={id} graph={graph} />}
+
+      <SequencePreviewDialog open={previewNode !== undefined} onClose={() => setPreviewNode(undefined)} sequenceId={id} graph={graph}
+        canManage={canManage} initialNodeId={previewNode ?? null} dirty={dirty} onSave={save} />
+      <ConfirmDialog open={confirm === 'archive'} title="Archive this sequence?" confirm="Archive"
+        body="Everyone still in it is stopped and nothing more is sent. The sequence, its versions and history are kept, and it is hidden from the main list." onConfirm={() => act('archive')} onClose={() => setConfirm(null)} />
       <ConfirmDialog open={confirm === 'pause'} title="Pause this sequence?" confirm="Pause"
         body="Nothing is sent and no tasks are created until you resume. Recipients keep their place." onConfirm={() => act('pause')} onClose={() => setConfirm(null)} />
 

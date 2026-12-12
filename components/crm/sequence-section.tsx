@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Copy, GitBranch, ListOrdered, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
-import { BLANK_SEQUENCE_GRAPH, SEQUENCE_TEMPLATE_GRAPH, linearToGraph } from '@/lib/sequences/graph';
+import { ArrowLeft, Copy, GitBranch, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { linearToGraph } from '@/lib/sequences/graph';
 import type { SequenceGraph } from '@/models/sequence-graph';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { SequenceSetup, type SequenceSetupStatus } from '@/components/sequences/sequence-setup';
+import { SequenceDashboard, type Overview, type SequenceRow } from '@/components/sequences/sequence-dashboard';
+import { CreateSequenceDialog, type CreateRequest } from '@/components/sequences/create-sequence-dialog';
 import type {
   RecipientSnapshot,
   SenderOption,
@@ -92,6 +94,14 @@ export function SequenceSection() {
     [reviewLaunch, setReviewLaunch] = useState(false);
   const [graphId, setGraphId] = useState<string | null>(null),
     [chooser, setChooser] = useState(false);
+  // The classic step-by-step editor is open (a saved linear sequence, or a new one).
+  const [linearOpen, setLinearOpen] = useState(false);
+  const [overview, setOverview] = useState<Overview | null>(null),
+    [reloadKey, setReloadKey] = useState(0);
+  const onOverview = useCallback((o: Overview) => setOverview(o), []);
+  const notifyFromDashboard = useCallback((text: string, tone: 'ok' | 'error' = 'ok') => {
+    if (tone === 'error') { setError(text); setNotice(''); } else { setNotice(text); setError(''); }
+  }, []);
   const canManage = index?.role === 'ADMIN' || index?.role === 'SALES_REP';
   const own = !detail || detail.sequence.config.ownerId === index?.userId;
   const editable = Boolean(canManage && own && (!detail || detail.sequence.status === 'draft'));
@@ -205,20 +215,21 @@ export function SequenceSection() {
     setPreviewIndex(0);
     setReviewLaunch(launch);
   }
-  async function createGraph(graph: SequenceGraph, name: string, from?: SequenceDraft) {
+  async function createGraph(graph: SequenceGraph, name: string, from?: SequenceDraft, event?: CreateRequest['event']) {
     const base = from ?? blank();
-    setChooser(false);
     const created = await api<SequenceRecord>('/api/sequences/graph', {
       method: 'POST',
       body: JSON.stringify({
         mode: 'graph', name, provider: base.provider, eventName: base.eventName, timezone: base.timezone,
         startHour: base.startHour, endHour: base.endHour, weekdays: base.weekdays, dailyLimit: base.dailyLimit,
-        graph, recipients: from?.recipients ?? [],
+        graph, recipients: from?.recipients ?? [], ...(event ? { event, eventName: event.name } : {}),
       }),
     });
+    setChooser(false);
     await refreshIndex();
     setDetail(null);
     setDirty(false);
+    setLinearOpen(false);
     setGraphId(created.id);
     if (from) setNotice('Created a conditional copy. The original simple sequence is unchanged.');
   }
@@ -232,35 +243,39 @@ export function SequenceSection() {
     setDirty(false);
     setPreview(null);
     setTab('Overview');
+    setLinearOpen(false);
+    setReloadKey((k) => k + 1);
     setNotice('Sequence deleted. Queued follow-ups have stopped.');
   }
   const recipients = detail?.recipients ?? [];
   return (
     <div className="min-h-full space-y-5 bg-slate-50/50 p-4 text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Sequence Studio</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Personal email follow-ups, with the next step already planned.
-          </p>
+        <div className="flex items-start gap-3">
+          {(graphId || linearOpen) && (
+            <button className={button} aria-label="Back to all sequences" disabled={busy}
+              onClick={() => { if (!discardOkay()) return; setGraphId(null); setLinearOpen(false); setDetail(null); setDraft(blank()); setDirty(false); setTab('Overview'); setReloadKey((k) => k + 1); }}>
+              <ArrowLeft size={16} />
+            </button>
+          )}
+          <div>
+            <h1 className="text-2xl font-bold">Sequence Studio</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Multi-step outreach that stops when people reply, with every next step planned.
+            </p>
+          </div>
         </div>
         <div className="flex gap-2">
-          <button
-            className={button}
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await refreshIndex();
-                if (detail && !dirty) await load(detail.sequence.id);
-              })
-            }
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
+          {linearOpen && (
+            <button className={button} disabled={busy} onClick={() => void run(async () => { await refreshIndex(); if (detail && !dirty) await load(detail.sequence.id); })}>
+              <RefreshCw size={16} />
+              Refresh
+            </button>
+          )}
           <button
             className={primary}
             disabled={busy || !canManage}
+            title={canManage ? undefined : 'Viewers cannot create sequences'}
             onClick={() => {
               if (discardOkay()) {
                 setError('');
@@ -274,75 +289,47 @@ export function SequenceSection() {
         </div>
       </header>
       {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20"
-        >
-          {error}
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/20 dark:text-red-300">
+          {error} <button className="ml-2 underline" onClick={() => setError('')}>Dismiss</button>
         </div>
       )}
       {notice && (
-        <div
-          role="status"
-          className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-        >
-          {notice}
+        <div role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+          {notice} <button className="ml-2 underline" onClick={() => setNotice('')}>Dismiss</button>
         </div>
       )}
-      {!graphId && <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />}
-      {index && !index.dispatcherEnabled && (
+      {linearOpen && <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />}
+      {linearOpen && index && !index.dispatcherEnabled && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
           Scheduled sending is not enabled yet. You can save drafts, preview messages, and send a
           test to yourself. Your administrator needs to enable the sequence dispatcher before
           launch.
         </div>
       )}
-      <div className="grid gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className={`${panel} self-start`}>
-          <h2 className="mb-4 font-semibold">Workspace sequences</h2>
-          {loading ? (
-            <p className="text-sm text-slate-500">Loading sequences…</p>
-          ) : !index?.sequences.length ? (
-            <p className="text-sm text-slate-500">Your saved sequences will appear here.</p>
-          ) : (
-            <div className="max-h-[65vh] space-y-2 overflow-y-auto">
-              {index.sequences.map((sequence) => (
-                <button
-                  key={sequence.id}
-                  disabled={busy}
-                  onClick={() => {
-                    if (!discardOkay()) return;
-                    if (isGraph(sequence)) {
-                      setDetail(null);
-                      setDirty(false);
-                      setGraphId(sequence.id);
-                    } else {
-                      setGraphId(null);
-                      void run(() => load(sequence.id));
-                    }
-                  }}
-                  className={`w-full rounded-xl border p-3 text-left ${detail?.sequence.id === sequence.id || graphId === sequence.id ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950/30' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800'}`}
-                >
-                  <span className="block truncate text-sm font-semibold">{sequence.name}</span>
-                  <span className="mt-1 block text-xs capitalize text-slate-500">
-                    {sequence.status} · {names[sequence.config.provider]}
-                    {isGraph(sequence) && ' · conditional'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </aside>
+      {!graphId && !linearOpen && (
+        <SequenceDashboard
+          reloadKey={reloadKey} onLoaded={onOverview} notify={notifyFromDashboard}
+          onCreate={() => setChooser(true)}
+          onOpen={(row: SequenceRow) => {
+            setError(''); setNotice('');
+            if (row.mode === 'graph') { setDetail(null); setDirty(false); setGraphId(row.id); }
+            else { setGraphId(null); setLinearOpen(true); void run(() => load(row.id)); }
+          }}
+        />
+      )}
+      <div className={graphId || linearOpen ? 'block' : 'hidden'}>
         {graphId ? (
           <main className="min-w-0">
             <SequenceGraphEditor
-              key={graphId} id={graphId} senders={index?.senders ?? []} dispatcherEnabled={Boolean(index?.dispatcherEnabled)}
-              onBack={() => { setGraphId(null); setDraft(blank()); setTab('Overview'); }}
+              key={graphId} id={graphId} senders={overview?.senders ?? index?.senders ?? []}
+              dispatcherEnabled={Boolean(overview?.dispatcherEnabled ?? index?.dispatcherEnabled)}
+              unsubscribeConfigured={Boolean(overview?.unsubscribeConfigured)}
+              onBack={() => { setGraphId(null); setDraft(blank()); setTab('Overview'); setReloadKey((k) => k + 1); }}
               onChanged={() => void refreshIndex().catch(() => undefined)}
               onOpen={(id) => setGraphId(id)}
             />
           </main>
-        ) : (
+        ) : linearOpen ? (
         <main className="min-w-0 space-y-4">
           <div className={panel}>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -865,7 +852,7 @@ export function SequenceSection() {
             </div>
           )}
         </main>
-        )}
+        ) : null}
       </div>
       {preview && (
         <Dialog
@@ -944,29 +931,14 @@ export function SequenceSection() {
           </DialogContent>
         </Dialog>
       )}
-      <Dialog open={chooser} onOpenChange={setChooser}>
-        <DialogContent className="max-w-lg bg-white text-slate-800 dark:bg-[#111B2E] dark:text-slate-100">
-          <DialogTitle>New sequence</DialogTitle>
-          <DialogDescription>Choose how this sequence decides what happens next.</DialogDescription>
-          <div className="mt-2 space-y-2">
-            <button className="w-full rounded-xl border border-indigo-300 p-4 text-left hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-500/50 dark:hover:bg-indigo-950/30" disabled={busy}
-              onClick={() => void run(() => createGraph(SEQUENCE_TEMPLATE_GRAPH(), 'Event follow-up'))}>
-              <span className="flex items-center gap-2 font-semibold"><GitBranch size={16} /> Conditional, from the recommended template <span className="rounded bg-indigo-100 px-1.5 text-[11px] text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">Recommended</span></span>
-              <span className="mt-1 block text-sm text-slate-500">Email, wait, branch on reply, a call task with a done/overdue branch, then a final email or LinkedIn touch.</span>
-            </button>
-            <button className="w-full rounded-xl border border-slate-200 p-4 text-left hover:bg-slate-50 disabled:opacity-50 dark:border-[#334155] dark:hover:bg-slate-800/40" disabled={busy}
-              onClick={() => void run(() => createGraph(BLANK_SEQUENCE_GRAPH(), 'Untitled sequence'))}>
-              <span className="flex items-center gap-2 font-semibold"><GitBranch size={16} /> Conditional, blank canvas</span>
-              <span className="mt-1 block text-sm text-slate-500">Build your own flow with if/else branches, waits, emails and tasks.</span>
-            </button>
-            <button className="w-full rounded-xl border border-slate-200 p-4 text-left hover:bg-slate-50 disabled:opacity-50 dark:border-[#334155] dark:hover:bg-slate-800/40" disabled={busy}
-              onClick={() => { setChooser(false); setGraphId(null); setDetail(null); setDraft(blank()); setDirty(false); setTab('Steps'); }}>
-              <span className="flex items-center gap-2 font-semibold"><ListOrdered size={16} /> Simple email list</span>
-              <span className="mt-1 block text-sm text-slate-500">The original step-by-step emails, stopping when someone replies.</span>
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateSequenceDialog
+        open={chooser} onClose={() => setChooser(false)} aiAvailable={Boolean(overview?.aiAvailable)}
+        onCreate={async ({ graph, name, event }) => {
+          await createGraph(graph, name.slice(0, 120), undefined, event);
+          setNotice('Draft created. Choose recipients, review each step, then activate.');
+        }}
+        onSimpleList={() => { setChooser(false); setGraphId(null); setDetail(null); setDraft(blank()); setDirty(false); setLinearOpen(true); setTab('Steps'); }}
+      />
     </div>
   );
 }

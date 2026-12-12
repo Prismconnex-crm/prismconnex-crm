@@ -6,10 +6,11 @@ import {
   Background, Controls, MarkerType, MiniMap, ReactFlow, ReactFlowProvider, addEdge, useEdgesState, useNodesState, useReactFlow,
   type Connection, type Edge, type FinalConnectionState, type IsValidConnection,
 } from '@xyflow/react';
-import { CheckCircle2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, LayoutGrid, TriangleAlert } from 'lucide-react';
 import type { GraphError, GraphLike, GraphNodeLike } from '@/lib/automation/graph';
 import { KIND_STYLES, canConnect, fromFlow, newNodeId, toFlow, type FlowEdge, type FlowNode, type NodeKind, type PaletteEntry } from '@/lib/automation/canvas';
 import type { AutomationNode } from '@/models/automation';
+import { layoutGraph } from '@/lib/automation/layout';
 import { nodeTypes, type AutomationFlowNode, type NodeView } from './flow-nodes';
 import { DND_TYPE, NodePalette } from './node-palette';
 
@@ -26,7 +27,7 @@ export type FlowCatalog = {
   validMessage: string;
 };
 
-export type InspectorArgs = { node: GraphNodeLike; onChange: (config: unknown) => void; onDelete: () => void; onClose: () => void };
+export type InspectorArgs = { node: GraphNodeLike; onChange: (config: unknown) => void; onDelete: () => void; onClose: () => void; onDuplicate: () => void };
 
 type Props = {
   catalog: FlowCatalog;
@@ -56,7 +57,7 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
   const [selected, setSelectedState] = useState<string | null>(null);
   const [hint, setHint] = useState('');
   const [edited, setEdited] = useState(0);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, fitView } = useReactFlow();
 
   const setSelected = useCallback((id: string | null) => { setSelectedState(id); onSelect?.(id); }, [onSelect]);
   useEffect(() => { if (clearSelection) setSelectedState(null); }, [clearSelection]);
@@ -113,6 +114,22 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
     setNodes((ns) => ns.map((n) => (n.id === selected ? { ...n, data: { ...n.data, node: { ...n.data.node, config } as AutomationNode } } : n)));
     touch();
   };
+  /** Copies the selected step (not its connections) just below it. Start steps are unique and cannot be copied. */
+  const duplicateSelected = () => {
+    const source = nodes.find((n) => n.id === selected);
+    if (!source || readOnly || catalog.isStart(source.data.node.type)) return;
+    const copy = { ...source.data.node, id: newNodeId(), position: { x: source.position.x + 40, y: source.position.y + 110 }, config: structuredClone(source.data.node.config) } as AutomationNode;
+    setNodes((ns) => [...ns, { id: copy.id, type: 'automation', position: copy.position, data: { node: copy } }]);
+    setSelected(copy.id);
+    setHint('Step copied. Connect it where it belongs.');
+    touch();
+  };
+  const tidy = () => {
+    const positions = layoutGraph(graph, catalog.isStart);
+    setNodes((ns) => ns.map((n) => (positions[n.id] ? { ...n, position: positions[n.id], data: { ...n.data, node: { ...n.data.node, position: positions[n.id] } as AutomationNode } } : n)));
+    touch();
+    requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, duration: 300 }));
+  };
   const deleteSelected = () => {
     if (!selected) return;
     setNodes((ns) => ns.filter((n) => n.id !== selected));
@@ -138,6 +155,12 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
           <Controls showInteractive={!readOnly} />
           <MiniMap pannable zoomable nodeColor={(n) => KIND_STYLES[catalog.kindOf((n.data as AutomationFlowNode['data']).node.type)].dot} className="!bg-white dark:!bg-[#111B2E]" />
         </ReactFlow>
+        {!readOnly && graph.nodes.length > 1 && (
+          <button type="button" onClick={tidy} title="Arrange the steps top to bottom"
+            className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-[#334155] dark:bg-[#111B2E] dark:text-slate-200 dark:hover:bg-slate-800">
+            <LayoutGrid className="h-3.5 w-3.5" /> Tidy up
+          </button>
+        )}
         {hint && (
           <div role="status" className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] text-white shadow-lg dark:bg-slate-700">
             {hint} <button type="button" className="ml-2 underline" onClick={() => setHint('')}>Dismiss</button>
@@ -164,7 +187,7 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
         </div>
       </div>
       {selectedNode
-        ? renderInspector({ node: selectedNode, onChange: updateConfig, onDelete: deleteSelected, onClose: () => setSelected(null) })
+        ? renderInspector({ node: selectedNode, onChange: updateConfig, onDelete: deleteSelected, onDuplicate: duplicateSelected, onClose: () => setSelected(null) })
         : sidePanel}
     </div>
   );

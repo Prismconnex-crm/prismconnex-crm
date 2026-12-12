@@ -44,10 +44,10 @@ export function MemberSelect({ value, members, onChange, disabled }: { value?: s
 }
 
 /** Inserts {{Variable}} at the end of the target text. */
-export function VariablePicker({ onPick, disabled }: { onPick: (v: string) => void; disabled?: boolean }) {
+export function VariablePicker({ onPick, disabled, variables = PERSONALIZATION_VARIABLES }: { onPick: (v: string) => void; disabled?: boolean; variables?: readonly string[] }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1" aria-label="Insert personalization">
-      {PERSONALIZATION_VARIABLES.map((v) => (
+      {variables.map((v) => (
         <button key={v} type="button" disabled={disabled} onClick={() => onPick(`{{${v}}}`)}
           className="rounded border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-[#334155] dark:text-slate-300">
           {v}
@@ -286,6 +286,15 @@ export function NodeInspector({ node, readOnly, members, webhooks, sequences = [
             <select className={input} disabled={readOnly} value={String(c.endpointId ?? '')} onChange={(e) => set({ endpointId: e.target.value })}>
               <option value="">Choose an endpoint…</option>
               {webhooks.map((w) => <option key={w.id} value={w.id} disabled={!w.isActive}>{w.name}{w.isActive ? '' : ' (off)'}</option>)}
+            </select>
+          </Field>
+        )}
+
+        {(node.type === 'sequence.replied' || node.type === 'sequence.completed' || node.type === 'sequence.meeting_booked') && (
+          <Field title="Sequence" hint="Only leads count (contacts have no CRM lead). Emitted by the sequence scheduler.">
+            <select className={input} disabled={readOnly} value={String(c.sequenceId ?? '')} onChange={(e) => set({ sequenceId: e.target.value || undefined })}>
+              <option value="">Any sequence</option>
+              {sequences.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </Field>
         )}
