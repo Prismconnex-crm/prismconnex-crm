@@ -17,6 +17,20 @@
  * --include-existing also takes companies that have contacts (the site may
  * publish an email they lack; the report says what an import would add).
  *
+ * Batches (several events, one at a time):
+ *   npm run contacts:discover -- --as=<admin email> --batch=batch-1 [--limit=5]
+ *   npm run contacts:discover -- --as=<admin email> --batch=batch-1 --import
+ * The batch file reports/contact-discovery/batches/<batch>.json ({ name, events })
+ * names the events; they are processed in that order. Companies run in groups of
+ * --group-size (default 5); after every group the event reports and the batch
+ * progress report (reports/contact-discovery/batches/<batch>/progress.md) are
+ * rewritten. state.json is saved after every company, so a rerun resumes.
+ * --recheck re-applies the current person checks (plausiblePerson) to the saved
+ * results and rewrites the reports, without crawling again; dropped entries are
+ * listed in rechecked-out.csv.
+ * --import first writes a JSON backup of the event's existing ExhibitorContact and
+ * ExhibitorCompanyEmail rows and re-reads it to verify before writing anything.
+ *
  * Output: reports/contact-discovery/<event>/ — state.json (resume), summary.md,
  * people.csv (one row per person, with source URL and CRM status),
  * company-emails.csv (generic mailboxes, phones, unattributed addresses),
@@ -30,6 +44,7 @@ import { ALLOWED_BATCH_EVENTS, validWebsiteDomain } from "@/lib/prospeo/batch";
 import { assertProspeoAdmin } from "@/lib/prospeo/access";
 import { discoverSite, type SiteDiscovery } from "@/lib/contact-discovery/crawl";
 import { compareWithCrm, type ComparedPerson } from "@/lib/contact-discovery/compare";
+import { plausiblePerson } from "@/lib/contact-discovery/extract";
 import { importCompany, type DiscoveryStore } from "@/lib/contact-discovery/import";
 
 type Outcome = {
@@ -55,12 +70,17 @@ function parseArgs(argv: string[]) {
   }
   const limit = args.has("limit") ? Number(args.get("limit")) : undefined;
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new Error("--limit must be a whole number ≥ 1");
+  const groupSize = args.has("group-size") ? Number(args.get("group-size")) : 5;
+  if (!Number.isInteger(groupSize) || groupSize < 1) throw new Error("--group-size must be a whole number ≥ 1");
   return {
-    event: args.get("event") ?? ALLOWED_BATCH_EVENTS[0],
+    event: args.get("event"),
+    batch: args.get("batch"),
+    groupSize,
     as: args.get("as"),
     limit,
     only: args.get("only")?.split(",").map((s) => s.trim()).filter(Boolean),
     report: args.has("report"),
+    recheck: args.has("recheck"),
     import: args.has("import"),
     includeExisting: args.has("include-existing"),
     maxPages: args.has("max-pages") ? Number(args.get("max-pages")) : 8,
@@ -161,7 +181,7 @@ function summary(state: State, event: string): string {
     }
     if (o.site.genericEmails.length) lines.push(`Company emails: ${o.site.genericEmails.map((e) => `${e.email} (${e.sourceUrl})`).join(", ")}`);
     if (o.site.unattributedEmails.length) lines.push(`Personal emails with no matching name on the page (not imported): ${o.site.unattributedEmails.map((e) => `${e.email} (${e.sourceUrl})`).join(", ")}`);
-    if (o.site.phones.length || o.directoryPhone) lines.push(`Business phones: ${[...o.site.phones.map((p) => `${p.phone} (${p.sourceUrl})`), ...(o.directoryPhone ? [`${o.directoryPhone} (BETT directory)`] : [])].join(", ")}`);
+    if (o.site.phones.length || o.directoryPhone) lines.push(`Business phones: ${[...o.site.phones.map((p) => `${p.phone} (${p.sourceUrl})`), ...(o.directoryPhone ? [`${o.directoryPhone} (show directory)`] : [])].join(", ")}`);
     if (o.site.protectedEmails) lines.push(`Addresses hidden by an email-protection script (left alone): ${o.site.protectedEmails}`);
     lines.push("");
   }
@@ -200,14 +220,100 @@ async function writeReports(dir: string, state: State) {
   await writeFile(path.join(dir, "summary.md"), summary(state, state.eventSlug));
 }
 
+type Options = ReturnType<typeof parseArgs>;
+type Batch = { name: string; events: string[] };
+type EventProgress = {
+  eventSlug: string;
+  totalExhibitors: number;
+  eligible: number;
+  processed: number;
+  people: number;
+  withEmail: number;
+  companyEmails: number;
+  errors: number;
+  updatedAt: string;
+};
+
+const batchDir = () => path.join(process.cwd(), "reports", "contact-discovery", "batches");
+
+async function loadBatch(name: string): Promise<Batch> {
+  if (!/^[a-z0-9-]+$/.test(name)) throw new Error("--batch must be lower-case letters, digits and dashes");
+  const batch = JSON.parse(await readFile(path.join(batchDir(), `${name}.json`), "utf8")) as Batch;
+  if (!Array.isArray(batch.events) || batch.events.length === 0) throw new Error(`Batch ${name} lists no events`);
+  return batch;
+}
+
+async function writeBatchProgress(batch: Batch, progress: Record<string, EventProgress>) {
+  const dir = path.join(batchDir(), batch.name);
+  await mkdir(dir, { recursive: true });
+  await writeFile(`${path.join(dir, "progress.json")}.tmp`, JSON.stringify(progress, null, 2));
+  await rename(`${path.join(dir, "progress.json")}.tmp`, path.join(dir, "progress.json"));
+  const rows = batch.events.map((slug) => progress[slug]).filter(Boolean);
+  const lines = [
+    `# Contact discovery — ${batch.name}`,
+    "",
+    `Updated ${new Date().toISOString()}. Free sources only (companies' own websites), robots.txt obeyed, no email guessed, no paid API. Cost: $0.`,
+    "",
+    "| Event | Exhibitors | Eligible | Processed | People | With email | Missing email | Company emails | Site errors |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.eventSlug} | ${r.totalExhibitors} | ${r.eligible} | ${r.processed} | ${r.people} | ${r.withEmail} | ${r.people - r.withEmail} | ${r.companyEmails} | ${r.errors} |`),
+    "",
+  ];
+  await writeFile(path.join(dir, "progress.md"), lines.join("\n"));
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!(ALLOWED_BATCH_EVENTS as readonly string[]).includes(options.event)) throw new Error(`Event ${options.event} is not enabled.`);
   const admin = await requireAdmin(options.as);
-  const dir = path.join(process.cwd(), "reports", "contact-discovery", options.event);
+  const batch = options.batch ? await loadBatch(options.batch) : null;
+  const events = options.event ? [options.event] : batch ? batch.events : [ALLOWED_BATCH_EVENTS[0]];
+  const enabled = new Set<string>([...ALLOWED_BATCH_EVENTS, ...(batch?.events ?? [])]);
+  for (const event of events) if (!enabled.has(event)) throw new Error(`Event ${event} is not enabled (add it to a batch file).`);
+  let progress: Record<string, EventProgress> = {};
+  if (batch) {
+    try {
+      progress = JSON.parse(await readFile(path.join(batchDir(), batch.name, "progress.json"), "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  let remaining = options.limit;
+  for (const event of events) {
+    if (remaining !== undefined && remaining <= 0) break;
+    const ran = await runEvent(event, options, admin, remaining, async (p) => {
+      if (!batch) return;
+      progress[event] = p;
+      await writeBatchProgress(batch, progress);
+    });
+    if (remaining !== undefined) remaining -= ran;
+  }
+}
+
+/** Backs up the event's existing discovery-relevant rows, then re-reads the file to verify it. */
+async function backupBeforeImport(dir: string, exhibitorIds: string[]) {
+  const exhibitorContact = await prisma.exhibitorContact.findMany({ where: { exhibitorId: { in: exhibitorIds } } });
+  const exhibitorCompanyEmail = await prisma.exhibitorCompanyEmail.findMany({ where: { exhibitorId: { in: exhibitorIds } } });
+  const file = path.join(dir, `backup-before-import-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+  await writeFile(file, JSON.stringify({ takenAt: new Date().toISOString(), exhibitorIds, exhibitorContact, exhibitorCompanyEmail }, null, 2));
+  const check = JSON.parse(await readFile(file, "utf8"));
+  if (check.exhibitorContact?.length !== exhibitorContact.length || check.exhibitorCompanyEmail?.length !== exhibitorCompanyEmail.length) {
+    throw new Error(`Backup ${file} did not verify; import aborted.`);
+  }
+  console.log(`Backup verified: ${file} (${exhibitorContact.length} contacts, ${exhibitorCompanyEmail.length} company emails)`);
+}
+
+/** Runs discovery, report or import for one event. Returns the companies crawled. */
+async function runEvent(
+  event: string,
+  options: Options,
+  admin: string,
+  limit: number | undefined,
+  onProgress: (p: EventProgress) => Promise<void>
+): Promise<number> {
+  const dir = path.join(process.cwd(), "reports", "contact-discovery", event);
   await mkdir(dir, { recursive: true });
   const stateFile = path.join(dir, "state.json");
-  let state: State = { version: 1, eventSlug: options.event, companies: {} };
+  let state: State = { version: 1, eventSlug: event, companies: {} };
   try {
     state = JSON.parse(await readFile(stateFile, "utf8")) as State;
   } catch (error) {
@@ -217,14 +323,37 @@ async function main() {
     await writeFile(`${stateFile}.tmp`, JSON.stringify(state, null, 2));
     await rename(`${stateFile}.tmp`, stateFile);
   };
+  if (options.recheck) {
+    const dropped: unknown[][] = [["exhibitorId", "exhibitor", "fullName", "jobTitle", "email", "sourceUrl"]];
+    for (const o of Object.values(state.companies)) {
+      const kept: ComparedPerson[] = [];
+      for (const person of o.people) {
+        const checked = plausiblePerson(person, o.companyName);
+        if (checked) kept.push(checked);
+        else dropped.push([o.exhibitorId, o.companyName, person.fullName, person.jobTitle, person.email, person.sourceUrl]);
+      }
+      o.people = kept;
+    }
+    await save();
+    await writeFile(path.join(dir, "rechecked-out.csv"), csv(dropped));
+    await writeReports(dir, state);
+    console.log(`${event}: recheck dropped ${dropped.length - 1} entries (rechecked-out.csv)`);
+    return 0;
+  }
   if (options.report) {
     await writeReports(dir, state);
     console.log(`Reports: ${dir}`);
-    return;
+    return 0;
   }
 
   if (options.import) {
     const targets = Object.values(state.companies).filter((o) => !options.only || options.only.includes(o.exhibitorId));
+    if (targets.length === 0) {
+      console.log(`${event}: nothing discovered yet, nothing to import`);
+      return 0;
+    }
+    console.log(`Import · ${event} · ${targets.length} companies`);
+    await backupBeforeImport(dir, targets.map((o) => o.exhibitorId));
     const totals = { created: 0, withEmail: 0, needsEnrichment: 0, preserved: 0, filled: 0, companyEmails: 0 };
     for (const o of targets) {
       const exhibitor = await prisma.eventExhibitor.findUnique({ where: { id: o.exhibitorId } });
@@ -261,17 +390,17 @@ async function main() {
           workspaceId,
           userId: adminUser.id,
           entity: "ContactDiscovery",
-          entityId: options.event,
+          entityId: event,
           action: `IMPORT created=${totals.created} withEmail=${totals.withEmail} needsEnrichment=${totals.needsEnrichment} preserved=${totals.preserved} companyEmails=${totals.companyEmails}`,
         },
       });
     }
     console.log(`Imported ${totals.created} contacts (${totals.withEmail} with a published email, ${totals.needsEnrichment} flagged for enrichment), ${totals.companyEmails} company emails; preserved ${totals.preserved} existing; filled ${totals.filled}.`);
-    return;
+    return 0;
   }
 
   const exhibitors = await prisma.eventExhibitor.findMany({
-    where: { eventSlug: options.event, ...(options.only ? { id: { in: options.only } } : {}) },
+    where: { eventSlug: event, ...(options.only ? { id: { in: options.only } } : {}) },
     orderBy: { companyName: "asc" },
   });
   const withRows = new Set(
@@ -287,8 +416,24 @@ async function main() {
   const pending = exhibitors.filter(
     (e) => validWebsiteDomain(e.websiteUrl, e.companyName) && !state.companies[e.id] && (options.includeExisting || options.only || !hasContacts(e))
   );
-  const queue = pending.slice(0, options.limit ?? pending.length);
-  console.log(`Contact discovery · ${options.event} · as ${admin} · ${pending.length} pending, running ${queue.length}`);
+  const queue = pending.slice(0, limit ?? pending.length);
+  const eligible = exhibitors.filter((e) => validWebsiteDomain(e.websiteUrl, e.companyName) && (options.includeExisting || options.only || state.companies[e.id] || !hasContacts(e))).length;
+  const progress = (): EventProgress => {
+    const outcomes = Object.values(state.companies);
+    const people = outcomes.flatMap((o) => o.people);
+    return {
+      eventSlug: event,
+      totalExhibitors: exhibitors.length,
+      eligible,
+      processed: outcomes.length,
+      people: people.length,
+      withEmail: people.filter((p) => p.email).length,
+      companyEmails: outcomes.reduce((n, o) => n + o.site.genericEmails.length, 0),
+      errors: outcomes.filter((o) => o.site.error).length,
+      updatedAt: new Date().toISOString(),
+    };
+  };
+  console.log(`Contact discovery · ${event} · as ${admin} · ${pending.length} pending, running ${queue.length}`);
 
   for (let index = 0; index < queue.length; index += 1) {
     const exhibitor = queue[index];
@@ -315,9 +460,15 @@ async function main() {
         `${o.people.length} people (${o.people.filter((p) => p.email).length} with email) · ${o.site.genericEmails.length} company emails` +
         `${o.site.error ? ` · error: ${o.site.error}` : ""}`
     );
+    if ((index + 1) % options.groupSize === 0 || index === queue.length - 1) {
+      await writeReports(dir, state);
+      await onProgress(progress());
+    }
   }
   await writeReports(dir, state);
+  await onProgress(progress());
   console.log(`Reports: ${dir}`);
+  return queue.length;
 }
 
 main()

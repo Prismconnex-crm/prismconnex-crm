@@ -190,9 +190,94 @@ export function looksLikeName(text: string): boolean {
   return real >= 2 && !TITLE_WORDS.test(text);
 }
 
+/**
+ * A job title: short (≤ 8 words), starts with a capital or digit-free acronym,
+ * not a sentence. Marketing copy such as "all your leads" or "Turn website
+ * visitors into leads 24/7…" also contains title words, hence the shape checks.
+ */
 export function looksLikeTitle(text: string): boolean {
-  return text.length <= 80 && TITLE_WORDS.test(text) && !/[@⟦]/.test(text) && !/https?:/.test(text) && !/[.!?]\s+\S/.test(text);
+  const trimmed = text.trim();
+  return (
+    trimmed.length <= 80 &&
+    trimmed.split(/\s+/).length <= 8 &&
+    !/^[a-zà-öø-ÿ]/.test(trimmed) &&
+    !/\.$/.test(trimmed.replace(/\b(?:[A-Z]|Ltd|Inc|Co|Jr|Sr)\.$/, "")) &&
+    TITLE_WORDS.test(trimmed) &&
+    !/[@⟦]/.test(trimmed) &&
+    !/https?:/.test(trimmed) &&
+    !/[.!?]\s+\S/.test(trimmed)
+  );
 }
+
+/** "Sales Executive -" → "Sales Executive"; "President Read Bio" → "President". */
+export const tidyTitle = (title: string | null) =>
+  title?.replace(/\s*\b(read|view|see)\s+(bio|more|profile)\b.*$/i, "").replace(/[\s–—|•·:,;-]+$/, "").trim() || null;
+
+/**
+ * Words of shop menus, catalogues and site navigation ("Dining Tables",
+ * "Body Jets", "Site Map", "Offene Stellen") that pair up like a name and a
+ * title on product pages. A person's name never contains them.
+ */
+const NON_PERSON_WORDS = new Set(
+  (
+    "dining table tables chairs seats seat sofa sofas coffee sellers seller specialty shades shade pad cushions cushion outdoor showers " +
+    "shower jets rain heads kitchen bathroom accessories collection collections essential advanced ultimate virtual catalog " +
+    "catalogue trade pros look books map gift certificates certificate wish list video library thermostatic faucet faucets direct debit " +
+    "expert reviews review practices independent order samples homeowner corner right now expeditor chime relay weitere " +
+    "informationen offene stellen life sciences verkauf vente flow control dental materials switzerland schweiz suisse outdoor " +
+    "lounge furniture lighting tiles quartz cabinets cabinetry vanity vanities website websites"
+  ).split(" ")
+);
+
+/** Role words that end in "s" in the singular, so they do not make a title plural. */
+const S_ENDING_ROLES = new Set(["sales", "operations", "business development", "analytics", "logistics", "communications"]);
+
+/**
+ * "Partners", "Project Managers", "Architects & Designers": a menu heading or
+ * team group, not one person's title. Only short or "X & Y" titles, so a real
+ * plural job title such as "Product Adoption Managers" survives.
+ */
+function pluralOnlyTitle(title: string): boolean {
+  if (title.split(/\s+/).length > 2 && !/\s(&|and|und|et)\s/i.test(title)) return false;
+  const roles = Array.from(title.matchAll(new RegExp(TITLE_WORDS.source, "gi"))).map((m) => m[0].toLowerCase());
+  return roles.length > 0 && roles.every((role) => role.endsWith("s") && !S_ENDING_ROLES.has(role));
+}
+
+const OTHER_COMPANY_SUFFIX = /\b(ltd|limited|inc|llc|plc|gmbh|ag|sa|srl|s\.p\.a|corp|corporation|associates)\b\.?/i;
+
+/**
+ * Final check on a found person, also re-applied to saved discovery results
+ * (no re-crawl): the name must be a person's, not a product line, menu item or
+ * the company itself; the title must be one person's job at this company.
+ * Returns the person with a tidied title, or null to drop it.
+ */
+export function plausiblePerson<T extends FoundPerson>(person: T, companyName: string | null | undefined): T | null {
+  const words = person.fullName.trim().split(/\s+/);
+  if (words.some((word) => NON_PERSON_WORDS.has(fold(word)))) return null;
+  if (words.filter((word) => !NAME_PARTICLES.has(word)).some((word) => word.length < 2) && !person.email) return null; // "L C"; an initial "H." is fine
+  const company = fold(companyName ?? "")
+    .split(" ")
+    .filter((word) => word.length >= 4 && !GENERIC_COMPANY_WORDS.has(word));
+  if (words.some((word) => company.includes(fold(word)))) return null;
+  let jobTitle = tidyTitle(person.jobTitle);
+  if (jobTitle) {
+    const badTitle =
+      /\d|["″]/.test(jobTitle) ||
+      /^(my |create (an )?)?account$/i.test(jobTitle) ||
+      /\b(sheets|catalog|catalogue|chairs?|cushions|shades|shower|faucet|collection|website by|kooperation|qualit[eé]|kommunikation|communication)\b/i.test(jobTitle) ||
+      pluralOnlyTitle(jobTitle);
+    if (badTitle && person.evidence === "team-card") return null; // the title was the only evidence
+    if (badTitle) jobTitle = null;
+    else if (OTHER_COMPANY_SUFFIX.test(jobTitle) && !company.some((word) => fold(jobTitle!).includes(word))) {
+      if (person.evidence === "team-card") return null; // a client's or partner's person
+      jobTitle = null;
+    }
+  }
+  return { ...person, jobTitle };
+}
+
+/** Roles a company has one (or two) of. The same one under three or more people is a page-template error. */
+const SINGULAR_ROLE = /\b(founder|co-founder|cofounder|ceo|cto|cfo|coo|chief|president|chair(?:man|woman|person)?|managing director|owner|head of)\b/i;
 
 const GENERIC_COMPANY_WORDS = new Set(
   (
@@ -428,6 +513,14 @@ export function extractPage(html: string, options: ExtractOptions): PageExtracti
     }
   }
   out.phones = Array.from(phones).map((phone) => ({ phone, sourceUrl }));
-  out.people = Array.from(peopleByKey.values());
+  const people = Array.from(peopleByKey.values())
+    .map((person) => plausiblePerson(person, options.companyName))
+    .filter((person): person is FoundPerson => person !== null);
+  const titleCount = new Map<string, number>();
+  for (const person of people) if (person.jobTitle) titleCount.set(person.jobTitle, (titleCount.get(person.jobTitle) ?? 0) + 1);
+  for (const person of people) {
+    if (person.jobTitle && SINGULAR_ROLE.test(person.jobTitle) && (titleCount.get(person.jobTitle) ?? 0) >= 3) person.jobTitle = null;
+  }
+  out.people = people;
   return out;
 }

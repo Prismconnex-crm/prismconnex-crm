@@ -73,7 +73,27 @@ export type AgentInput = {
     maxSteps?: number;
     /** Injectable for tests, so retry backoff doesn't really sleep. */
     sleep?: (ms: number) => Promise<void>;
+    /**
+     * Optional output limits (the guest Copilot sets them; the signed-in
+     * Copilot does not, so its requests are unchanged). On Gemini 3+ thinking
+     * tokens count toward maxOutputTokens, so a cap goes with a low thinking level.
+     */
+    generation?: { maxOutputTokens?: number; thinkingLevel?: "low" | "medium" | "high" };
 };
+
+/** Gemini 3 and later take thinkingConfig.thinkingLevel; 2.x models reject it. */
+export function supportsThinkingLevel(model: string): boolean {
+    return /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/i.test(model.trim());
+}
+
+/** generationConfig for one Gemini request, or undefined when nothing is limited. */
+export function geminiGenerationConfig(model: string, generation: AgentInput["generation"]): Record<string, unknown> | undefined {
+    if (!generation) return undefined;
+    const config: Record<string, unknown> = {};
+    if (generation.maxOutputTokens) config.maxOutputTokens = generation.maxOutputTokens;
+    if (generation.thinkingLevel && supportsThinkingLevel(model)) config.thinkingConfig = { thinkingLevel: generation.thinkingLevel };
+    return Object.keys(config).length ? config : undefined;
+}
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -232,13 +252,22 @@ async function runGemini(input: AgentInput & { provider: Extract<ProviderConfig,
         }
         return null;
     };
-    const tools = [{ functionDeclarations: input.tools.map((t) => ({ name: t.name, description: t.description, parameters: toGeminiSchema(t.parameters) })) }];
+    // No tools (the guest Copilot) → no tools field: an empty declaration list is not a valid request.
+    const tools = input.tools.length
+        ? [{ functionDeclarations: input.tools.map((t) => ({ name: t.name, description: t.description, parameters: toGeminiSchema(t.parameters) })) }]
+        : undefined;
     const toolsUsed: string[] = [];
 
     for (let step = 0; step < (input.maxSteps ?? 6); ) {
         // Works with both AI Studio key formats (legacy "AIza…" and "AQ.…"):
         // both authenticate with the x-goog-api-key header.
-        const body = { systemInstruction: { parts: [{ text: input.system }] }, contents, tools };
+        const generationConfig = geminiGenerationConfig(model, input.generation);
+        const body = {
+            systemInstruction: { parts: [{ text: input.system }] },
+            contents,
+            ...(tools ? { tools } : {}),
+            ...(generationConfig ? { generationConfig } : {}),
+        };
         let data;
         try {
             data = await postWithRetry(fetchImpl, urlFor(model), { "x-goog-api-key": input.provider.apiKey }, body, sleep);
@@ -308,7 +337,12 @@ async function runOpenAI(input: AgentInput & { provider: Extract<ProviderConfig,
             fetchImpl,
             `${input.provider.baseUrl}/chat/completions`,
             { Authorization: `Bearer ${input.provider.apiKey}` },
-            { model: input.provider.model, messages, tools },
+            {
+                model: input.provider.model,
+                messages,
+                ...(tools.length ? { tools } : {}),
+                ...(input.generation?.maxOutputTokens ? { max_tokens: input.generation.maxOutputTokens } : {}),
+            },
             sleep
         );
         const message = data?.choices?.[0]?.message;

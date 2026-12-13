@@ -45,6 +45,9 @@ const envSchema = z.object({
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().optional(),
     OPENAI_BASE_URL: z.string().optional(),
+    // Guest Copilot on public pages (/api/ai-chat/public). Its limits
+    // (COPILOT_GUEST_*, see .env.example) are parsed and clamped in lib/ai-chat/guest.ts.
+    COPILOT_GUEST_ENABLED: z.string().optional(),
 
     // Prospeo — People Search for exhibitor People tabs (lib/prospeo/).
     // Server-side only; absent = the Prospeo routes return 503.
@@ -72,6 +75,7 @@ export const env = envSchema.parse({
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     OPENAI_MODEL: process.env.OPENAI_MODEL,
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
+    COPILOT_GUEST_ENABLED: process.env.COPILOT_GUEST_ENABLED,
     PROSPEO_API_KEY: process.env.PROSPEO_API_KEY,
     PROSPEO_ADMIN_EMAILS: process.env.PROSPEO_ADMIN_EMAILS,
 });

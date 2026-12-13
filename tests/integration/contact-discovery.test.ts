@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailMatchesName, emailType, extractPage, looksLikeName, titleNamesOtherOrganisation } from "@/lib/contact-discovery/extract";
+import { emailMatchesName, emailType, extractPage, looksLikeName, plausiblePerson, titleNamesOtherOrganisation } from "@/lib/contact-discovery/extract";
 import { candidateLinks, discoverSite, pageKind, parseRobots, robotsAllows, type FetchResult, type PageFetcher } from "@/lib/contact-discovery/crawl";
 import { compareWithCrm } from "@/lib/contact-discovery/compare";
 import { importCompany, type DiscoveryStore } from "@/lib/contact-discovery/import";
@@ -137,6 +137,42 @@ describe("contact discovery — regressions from the BETT trial", () => {
     expect(pageKind("https://x.com/p/123", "Meet the team")).toBe("team");
     const links = candidateLinks('<a href="/contact-us/?nc2=h_ut_cu">Contact</a><a href="/contact-us/?nc1=f_m&amp;x=1">Contact us</a>', "https://aws.amazon.com/", ["amazon.com"]);
     expect(links.map((l) => l.url)).toEqual(["https://aws.amazon.com/contact-us/"]);
+  });
+});
+
+describe("contact discovery — regressions from Batch 1", () => {
+  it("does not read feature headings and marketing copy as people", () => {
+    const html = `<h3>One Inbox, all your leads</h3><p>Never miss a lead</p>
+      <h3>Website Assistant</h3><p>Turn website visitors into leads 24/7 with your website assistant</p>
+      <h3>Busy Practices</h3><p>Run your clinic efficiently with simplified lead and follow-up tools.</p>`;
+    expect(extractPage(html, opts).people).toEqual([]);
+  });
+
+  it("drops a founder title that a page template repeats under everyone, keeps the people", () => {
+    const html = ["Ann Example", "Bob Sample", "Cara Placeholder"].map((n) => `<h4>${n}</h4><p>Co-Founder & Head of Product</p>`).join("");
+    const people = extractPage(html, opts).people;
+    expect(people.map((p) => p.fullName)).toEqual(["Ann Example", "Bob Sample", "Cara Placeholder"]);
+    expect(people.every((p) => p.jobTitle === null)).toBe(true);
+  });
+
+  it("drops product menus, navigation, plural headings and the company itself; keeps real people", () => {
+    const card = (fullName: string, jobTitle: string | null, evidence: "team-card" | "schema" = "team-card") =>
+      plausiblePerson({ fullName, jobTitle, email: null, linkedInUrl: null, sourceUrl: SRC, evidence }, "Acme Outdoor Living");
+    expect(card("Dining Tables", "Stacking Dining Chairs")).toBeNull();
+    expect(card("Site Map", "National Accounts")).toBeNull();
+    expect(card("Right Now", "Project Managers")).toBeNull();
+    expect(card("Casey Fictional", "ADM & Associates")).toBeNull();
+    expect(card("Acme Outdoor", null, "schema")).toBeNull();
+    expect(card("Alex Example", "Material Manager Othercorp Products Ltd.")).toBeNull();
+    expect(card("Jo Fictional", "Founder and CEO Read Bio")?.jobTitle).toBe("Founder and CEO");
+    expect(card("Ren H. Fictional", "Sales Manager")?.fullName).toBe("Ren H. Fictional");
+    expect(card("L C", null, "schema")).toBeNull();
+    expect(card("Sam Sample", "Product Adoption Managers")?.jobTitle).toBe("Product Adoption Managers");
+  });
+
+  it("trims a trailing dash from a title", () => {
+    const people = extractPage(`<h4>Dana Fictional</h4><p>Sales Executive -</p>`, opts).people;
+    expect(people[0]?.jobTitle).toBe("Sales Executive");
   });
 });
 

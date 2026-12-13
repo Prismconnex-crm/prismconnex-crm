@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CompanyPeopleTable } from "@/components/crm/company-people-table";
 import type { CompanyContactView } from "@/lib/companies/company-contacts";
-import { COMPANY_PEOPLE_PREVIEW, companyPeopleHref, readCompanyPeopleFilter } from "@/lib/people/company-people-link";
+import { COMPANY_PEOPLE_PREVIEW, companyPeopleHref, exhibitorProfileHref, readCompanyPeopleFilter } from "@/lib/people/company-people-link";
 
 const base: CompanyContactView = {
   fullName: "",
@@ -186,3 +186,34 @@ describe("company people link", () => {
   });
 });
 
+describe("company name links to the exhibitor details page", () => {
+  it("builds the profile route from the exhibitor id, not the name", () => {
+    expect(exhibitorProfileHref("cmx123abc", "Acme Learning Ltd")).toBe("/app/companies/acme-learning-ltd?source=bett&exhibitorId=cmx123abc");
+    expect(exhibitorProfileHref("1d6478eb-a9a3-4569-8c4e-d90dabd980d7", null)).toBe(
+      "/app/companies/exhibitor?source=bett&exhibitorId=1d6478eb-a9a3-4569-8c4e-d90dabd980d7"
+    );
+  });
+
+  it("gives no link for a missing or malformed id", () => {
+    for (const bad of [null, undefined, "", "   ", "a/b", "x?y=1", "a".repeat(101)]) expect(exhibitorProfileHref(bad, "Acme")).toBeNull();
+  });
+
+  it("renders every company name as a keyboard-focusable link when a target is given", () => {
+    const html = renderToStaticMarkup(
+      <CompanyPeopleTable
+        contacts={[{ ...base, fullName: "Jane Doe" }, { ...base, fullName: "Sam Roe", company: "Acme Group" }]}
+        companyHref="/app/companies/acme?source=bett&exhibitorId=cmx1"
+      />
+    );
+    const links = Array.from(html.matchAll(/<a [^>]*href="\/app\/companies\/acme\?source=bett&amp;exhibitorId=cmx1"[^>]*>([^<]*)<\/a>/g), (m) => m[1]);
+    expect(links).toEqual(["Acme", "Acme Group"]);
+    expect(html).not.toMatch(/title="Open [^"]*"[^>]*target=/); // same tab
+    expect(html).toMatch(/title="Open Acme"[^>]*class="[^"]*focus-visible:ring-2/);
+  });
+
+  it("keeps the company as plain text without a target (the company's own profile)", () => {
+    const html = renderToStaticMarkup(<CompanyPeopleTable contacts={[{ ...base, fullName: "Jane Doe" }]} />);
+    expect(html).not.toContain("/app/companies/");
+    expect(html).toContain(">Acme<");
+  });
+});

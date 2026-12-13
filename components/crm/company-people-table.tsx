@@ -168,6 +168,7 @@ export function CompanyPeopleTable({
   limit,
   viewMoreHref,
   exhibitorId,
+  companyHref,
 }: {
   contacts: CompanyContactView[];
   /** Keep both contact icons on rows without a LinkedIn URL (inert) instead of "-". */
@@ -177,6 +178,11 @@ export function CompanyPeopleTable({
   viewMoreHref?: string;
   /** The company page the table sits on; recorded with a list membership. */
   exhibitorId?: string | null;
+  /**
+   * When set, the Company cell links to this details page (same tab). Left
+   * unset on the company's own profile, where it would link to itself.
+   */
+  companyHref?: string | null;
 }) {
   const visible = limit !== undefined && limit >= 0 ? contacts.slice(0, limit) : contacts;
   const hasMore = visible.length < contacts.length;
@@ -228,7 +234,19 @@ export function CompanyPeopleTable({
                     <Empty />
                   )}
                 </td>
-                <td className={CELL}>{contact.company ?? <Empty />}</td>
+                <td className={CELL}>
+                  {contact.company && companyHref ? (
+                    <Link
+                      href={companyHref}
+                      title={`Open ${contact.company}`}
+                      className="cursor-pointer rounded-sm underline-offset-2 transition-colors hover:text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:hover:text-indigo-300 dark:focus-visible:ring-indigo-400 dark:focus-visible:ring-offset-[#111B2E]"
+                    >
+                      {contact.company}
+                    </Link>
+                  ) : (
+                    contact.company ?? <Empty />
+                  )}
+                </td>
                 <td className="px-4">
                   {contact.companyLinkedInUrl ? (
                     <LinkedInButton

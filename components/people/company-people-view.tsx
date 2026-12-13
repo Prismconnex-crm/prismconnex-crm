@@ -6,6 +6,7 @@ import { Building2, Loader2, X } from "lucide-react";
 
 import { CompanyPeopleTable } from "@/components/crm/company-people-table";
 import type { CompanyContactView } from "@/lib/companies/company-contacts";
+import { exhibitorProfileHref } from "@/lib/people/company-people-link";
 
 /**
  * /app/people?exhibitorId=… — every contact of one company, reached from the
@@ -27,7 +28,7 @@ type ProfileResponse = {
 type State =
     | { status: "loading" }
     | { status: "error"; message: string }
-    | { status: "ready"; name: string; contacts: CompanyContactView[]; alwaysShowIcons: boolean };
+    | { status: "ready"; id: string; name: string; contacts: CompanyContactView[]; alwaysShowIcons: boolean };
 
 export function CompanyPeopleView({ exhibitorId, companyName }: { exhibitorId: string; companyName: string | null }) {
     const router = useRouter();
@@ -44,6 +45,7 @@ export function CompanyPeopleView({ exhibitorId, companyName }: { exhibitorId: s
                 }
                 setState({
                     status: "ready",
+                    id: body.exhibitor.id,
                     name: body.exhibitor.name,
                     contacts: body.contacts ?? [],
                     alwaysShowIcons: !!body.contactIconsAlways,
@@ -99,7 +101,14 @@ export function CompanyPeopleView({ exhibitorId, companyName }: { exhibitorId: s
             ) : state.contacts.length === 0 ? (
                 <EmptyState title="No people yet" hint={`No contacts are stored for ${state.name}.`} onClear={clear} />
             ) : (
-                <CompanyPeopleTable contacts={state.contacts} alwaysShowIcons={state.alwaysShowIcons} exhibitorId={exhibitorId} />
+                <CompanyPeopleTable
+                    contacts={state.contacts}
+                    alwaysShowIcons={state.alwaysShowIcons}
+                    exhibitorId={exhibitorId}
+                    // The id the server confirmed, not the one in the URL, so the
+                    // link only exists for a company that loaded.
+                    companyHref={exhibitorProfileHref(state.id, state.name)}
+                />
             )}
         </div>
     );

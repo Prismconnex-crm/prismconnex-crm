@@ -20,6 +20,25 @@ export function companyPeopleHref(exhibitorId: string, companyName?: string | nu
     return `/app/people?${params.toString()}`;
 }
 
+/**
+ * The exhibitor's own details page — the route a company card or the Companies
+ * list opens (/app/companies/<slug>?source=bett&exhibitorId=<id>). The id, not
+ * the name, decides which record opens, and an exhibitor row belongs to one
+ * event, so the event context comes with it. The slug is cosmetic. Null for an
+ * id that could not be a real one, so no broken link is ever rendered.
+ */
+export function exhibitorProfileHref(exhibitorId: string | null | undefined, companyName?: string | null): string | null {
+    const id = exhibitorId?.trim();
+    if (!id || id.length > 100 || !/^[A-Za-z0-9_-]+$/.test(id)) return null;
+    const slug =
+        (companyName ?? "")
+            .toLowerCase()
+            .normalize("NFKD")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "exhibitor";
+    return `/app/companies/${slug}?source=bett&exhibitorId=${encodeURIComponent(id)}`;
+}
+
 export function readCompanyPeopleFilter(
     params: Pick<URLSearchParams, "get"> | null | undefined
 ): { exhibitorId: string; companyName: string | null } | null {

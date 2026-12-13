@@ -10,50 +10,131 @@ import { cn } from "@/lib/utils";
 import { readJsonResponse } from "@/lib/http/read-json";
 import type { CopilotReply } from "@/lib/ai-chat/types";
 import {
-    loadThread,
+    CHAT_ENDPOINTS,
+    GUEST_COPY,
+    GUEST_QUICK_PROMPTS,
+    GUEST_THREAD_STORAGE_KEY,
+    PRIVATE_THREAD_STORAGE_KEY,
+    THREAD_STORAGE_KEY,
+    loadOwnedThread,
     pageContextFrom,
+    parseModeInfo,
     parseReply,
     quickPrompts,
-    saveThread,
+    saveOwnedThread,
     toRequestMessages,
     toolTrace,
     type Block,
+    type CopilotModeInfo,
     type CopilotThreadItem,
     type Inline,
 } from "./copilot-logic";
+import { CopilotLauncher } from "./copilot-launcher";
 
 /**
- * Prism AI Copilot — floating button + chat panel on every /app page.
- * Talks to POST /api/ai-chat; the thread survives refreshes via sessionStorage.
+ * Prism AI Copilot — floating button + chat panel on every /app page and on
+ * the public website (landing, product, pricing, security, find shows, sign-in).
+ *
+ * The mode comes from the server (GET /api/ai-chat/public reads the verified
+ * session cookie): signed-in users get the CRM Copilot (POST /api/ai-chat),
+ * everyone else the website assistant (POST /api/ai-chat/public), which only
+ * knows public website content. The two threads are stored separately in
+ * sessionStorage, the private one tagged with an opaque viewer key so it is
+ * deleted — never shown — once that user is gone (sign-out, expiry, switch).
  * Logic lives in copilot-logic.ts (tested); this component only renders.
  */
 
 let idSeq = 0;
 const newId = () => `m${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
-export function CopilotWidget() {
+type Thread = { owner: string | null; items: CopilotThreadItem[] };
+
+const storage = () => (typeof window === "undefined" ? null : window.sessionStorage);
+
+/**
+ * `surface` only picks the copy shown for the first moment, before the server
+ * has answered which mode applies; it never decides what the widget may do.
+ */
+export function CopilotWidget({ surface = "app" }: { surface?: "app" | "public" }) {
     const pathname = usePathname() ?? "/app";
     const searchParams = useSearchParams();
     const context = useMemo(() => pageContextFrom(pathname, searchParams), [pathname, searchParams]);
 
     const [open, setOpen] = useState(false);
-    const [thread, setThread] = useState<CopilotThreadItem[]>([]);
+    const [modeInfo, setModeInfo] = useState<CopilotModeInfo | null>(null);
+    const [threadState, setThreadState] = useState<Thread>({ owner: null, items: [] });
     const [input, setInput] = useState("");
     const [pending, setPending] = useState(false);
     const [configured, setConfigured] = useState<boolean | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    const launcherRef = useRef<HTMLButtonElement>(null);
 
-    useEffect(() => setThread(loadThread(typeof window === "undefined" ? null : window.sessionStorage)), []);
-    useEffect(() => saveThread(typeof window === "undefined" ? null : window.sessionStorage, thread), [thread]);
+    const guest = modeInfo ? modeInfo.mode === "guest" : surface === "public";
+    const owner = modeInfo ? (modeInfo.mode === "authenticated" ? `user:${modeInfo.viewer}` : "guest") : null;
+    const thread = useMemo(
+        () => (threadState.owner !== null && threadState.owner === owner ? threadState.items : []),
+        [threadState, owner]
+    );
+    const setThread = useCallback(
+        (update: CopilotThreadItem[] | ((items: CopilotThreadItem[]) => CopilotThreadItem[])) =>
+            setThreadState((state) => {
+                const items = typeof update === "function" ? update(state.owner === owner ? state.items : []) : update;
+                return { owner, items };
+            }),
+        [owner]
+    );
+
+    /** Asks the server which Copilot this browser gets. Never trusts anything local. */
+    const refreshMode = useCallback(async (): Promise<CopilotModeInfo | null> => {
+        try {
+            const res = await fetch("/api/ai-chat/public", { cache: "no-store" });
+            const info = parseModeInfo(await readJsonResponse<unknown>(res));
+            if (info) {
+                setModeInfo((prev) => (prev && prev.mode === info.mode && prev.viewer === info.viewer && prev.configured === info.configured ? prev : info));
+                setConfigured(info.configured);
+            }
+            return info;
+        } catch {
+            return null;
+        }
+    }, []);
 
     useEffect(() => {
-        if (!open || configured !== null) return;
-        fetch("/api/ai-chat", { cache: "no-store" })
-            .then((res) => readJsonResponse<{ configured?: boolean }>(res))
-            .then((body) => setConfigured(body?.configured ?? false))
-            .catch(() => setConfigured(null));
-    }, [open, configured]);
+        void refreshMode();
+    }, [refreshMode]);
+
+    // Re-check whenever the panel opens: a sign-out or sign-in in another tab switches mode here too.
+    useEffect(() => {
+        if (open) void refreshMode();
+    }, [open, refreshMode]);
+
+    // Load the thread that belongs to the current mode; delete private history that belongs to nobody here.
+    useEffect(() => {
+        if (!modeInfo || !owner) return;
+        const store = storage();
+        try {
+            store?.removeItem(THREAD_STORAGE_KEY); // pre-v2 private thread had no owner: never restore it
+        } catch {
+            // ignore
+        }
+        if (modeInfo.mode === "authenticated") {
+            setThreadState({ owner, items: loadOwnedThread(store, PRIVATE_THREAD_STORAGE_KEY, owner) });
+        } else {
+            try {
+                store?.removeItem(PRIVATE_THREAD_STORAGE_KEY);
+            } catch {
+                // ignore
+            }
+            setThreadState({ owner, items: loadOwnedThread(store, GUEST_THREAD_STORAGE_KEY, owner) });
+        }
+    }, [modeInfo, owner]);
+
+    useEffect(() => {
+        if (!threadState.owner) return;
+        const key = threadState.owner === "guest" ? GUEST_THREAD_STORAGE_KEY : PRIVATE_THREAD_STORAGE_KEY;
+        saveOwnedThread(storage(), key, threadState.owner, threadState.items);
+    }, [threadState]);
 
     useEffect(() => {
         if (open) window.setTimeout(() => inputRef.current?.focus(), 50);
@@ -65,7 +146,12 @@ export function CopilotWidget() {
 
     useEffect(() => {
         if (!open) return;
-        const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") return;
+            setOpen(false);
+            // Keyboard users land back on the robot that opened the chat.
+            window.setTimeout(() => launcherRef.current?.focus(), 0);
+        };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [open]);
@@ -73,23 +159,32 @@ export function CopilotWidget() {
     const send = useCallback(
         async (text: string, base?: CopilotThreadItem[]) => {
             const content = text.trim();
-            if (!content || pending) return;
+            if (!content || pending || !modeInfo) return;
             const history = [...(base ?? thread), { id: newId(), role: "user" as const, content }];
             setThread(history);
             setInput("");
             setPending(true);
+            const mode = modeInfo.mode;
             try {
-                const res = await fetch("/api/ai-chat", {
+                const res = await fetch(CHAT_ENDPOINTS[mode], {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        messages: toRequestMessages(history),
-                        context: { path: context.path, exhibitorId: context.exhibitorId, companyName: context.companyName },
-                    }),
+                    body: JSON.stringify(
+                        mode === "authenticated"
+                            ? {
+                                  messages: toRequestMessages(history),
+                                  context: { path: context.path, exhibitorId: context.exhibitorId, companyName: context.companyName },
+                              }
+                            : // The guest endpoint gets the conversation only: no page context, no ids.
+                              { messages: toRequestMessages(history) }
+                    ),
                 });
                 const body = await readJsonResponse<CopilotReply & { error?: { message?: string; details?: { code?: string } } }>(res);
                 if (res.ok && body?.reply) {
                     setThread((t) => [...t, { id: newId(), role: "assistant", content: body.reply, links: body.links, tools: body.tools }]);
+                } else if (res.status === 401 && mode === "authenticated") {
+                    // The session ended: switch to the website assistant (this also deletes the private thread).
+                    await refreshMode();
                 } else {
                     if (body?.error?.details?.code === "AI_NOT_CONFIGURED") setConfigured(false);
                     setThread((t) => [
@@ -103,7 +198,7 @@ export function CopilotWidget() {
                 setPending(false);
             }
         },
-        [context, pending, thread]
+        [context, modeInfo, pending, refreshMode, setThread, thread]
     );
 
     /** Re-sends the user message before a failed reply. */
@@ -136,7 +231,11 @@ export function CopilotWidget() {
                             <div className="min-w-0 flex-1">
                                 <p className="text-[14px] font-bold leading-tight">Prism AI Copilot</p>
                                 <p className="truncate text-[11px] text-white/75">
-                                    {context.exhibitorId && context.companyName ? `Context: ${context.companyName}` : "Companies · exhibitors · events · people · deals"}
+                                    {guest
+                                        ? GUEST_COPY.subtitle
+                                        : context.exhibitorId && context.companyName
+                                          ? `Context: ${context.companyName}`
+                                          : "Companies · exhibitors · events · people · deals"}
                                 </p>
                             </div>
                             <button
@@ -161,23 +260,33 @@ export function CopilotWidget() {
                         </header>
 
                         <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
-                            {configured === false ? (
+                            {configured === false && modeInfo ? (
                                 <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[12px] leading-relaxed text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200">
-                                    The Copilot isn&apos;t connected to an AI model yet. An admin needs to set <code className="font-mono">GEMINI_API_KEY</code> (or{" "}
-                                    <code className="font-mono">OPENAI_API_KEY</code> + <code className="font-mono">OPENAI_MODEL</code>) on the server.
+                                    {guest ? (
+                                        "The website assistant isn't available right now. Please try again later."
+                                    ) : (
+                                        <>
+                                            The Copilot isn&apos;t connected to an AI model yet. An admin needs to set <code className="font-mono">GEMINI_API_KEY</code> (or{" "}
+                                            <code className="font-mono">OPENAI_API_KEY</code> + <code className="font-mono">OPENAI_MODEL</code>) on the server.
+                                        </>
+                                    )}
                                 </div>
                             ) : null}
 
-                            {thread.length === 0 ? (
+                            {!modeInfo ? (
+                                <p className="px-1 pt-2 text-[12.5px] text-slate-500 dark:text-slate-400">Connecting…</p>
+                            ) : thread.length === 0 ? (
                                 <div className="space-y-3 pt-2">
                                     <div>
-                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white">How can I help?</p>
+                                        <p className="text-[15px] font-bold text-slate-900 dark:text-white">{guest ? GUEST_COPY.welcomeTitle : "How can I help?"}</p>
                                         <p className="mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400">
-                                            Search your CRM, summarize a company, or draft outreach. I only read data — I never change it.
+                                            {guest
+                                                ? GUEST_COPY.welcomeBody
+                                                : "Search your CRM, summarize a company, or draft outreach. I only read data — I never change it."}
                                         </p>
                                     </div>
                                     <div className="grid gap-2">
-                                        {quickPrompts(context).map((prompt) => (
+                                        {(guest ? [...GUEST_QUICK_PROMPTS] : quickPrompts(context)).map((prompt) => (
                                             <button
                                                 key={prompt}
                                                 type="button"
@@ -223,34 +332,34 @@ export function CopilotWidget() {
                                         }
                                     }}
                                     rows={1}
-                                    maxLength={4000}
-                                    placeholder="Ask about companies, events, people, deals…"
+                                    maxLength={guest ? 500 : 4000}
+                                    placeholder={guest ? GUEST_COPY.placeholder : "Ask about companies, events, people, deals…"}
                                     className="max-h-32 min-h-[24px] flex-1 resize-none bg-transparent text-[13px] text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
                                 />
                                 <button
                                     type="submit"
-                                    disabled={!input.trim() || pending}
+                                    disabled={!input.trim() || pending || !modeInfo}
                                     aria-label="Send"
                                     className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition-colors hover:bg-indigo-500 disabled:opacity-40"
                                 >
                                     <ArrowUp className="size-4" />
                                 </button>
                             </div>
-                            <p className="mt-1.5 px-1 text-[10.5px] text-slate-400">AI answers can be wrong — check before you send anything.</p>
+                            {guest ? (
+                                <p className="mt-1.5 px-1 text-[10.5px] text-slate-400">
+                                    <Link href="/auth/sign-in" className="font-medium text-indigo-500 hover:underline dark:text-indigo-300">
+                                        {GUEST_COPY.footer}
+                                    </Link>
+                                </p>
+                            ) : (
+                                <p className="mt-1.5 px-1 text-[10.5px] text-slate-400">AI answers can be wrong — check before you send anything.</p>
+                            )}
                         </form>
                     </motion.section>
                 ) : null}
             </AnimatePresence>
 
-            <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                aria-label={open ? "Close Prism AI Copilot" : "Open Prism AI Copilot"}
-                aria-expanded={open}
-                className="fixed bottom-6 right-6 z-[90] inline-flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-indigo-500 text-white shadow-[0_10px_30px_-6px_rgba(79,70,229,0.6)] ring-1 ring-white/10 transition-transform hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400/50 dark:from-indigo-500 dark:to-[#1E1B4B]"
-            >
-                {open ? <X className="size-6" /> : <Sparkles className="size-6" />}
-            </button>
+            <CopilotLauncher ref={launcherRef} open={open} onToggle={() => setOpen((v) => !v)} />
         </>
     );
 }
