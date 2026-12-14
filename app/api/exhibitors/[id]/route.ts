@@ -183,7 +183,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       // Prospeo pilot: the People tab offers "Fetch from Prospeo" only here.
       prospeoEnabled: !!prospeoTargetFor(exhibitor.id),
       // Show LinkedIn + paper-plane on every row, inert where no URL exists.
-      contactIconsAlways: alwaysShowContactIcons(domain, exhibitor.companyName, exhibitor.id),
+      contactIconsAlways: alwaysShowContactIcons(domain, exhibitor.companyName, exhibitor.id, exhibitor.eventSlug),
       company,
       matchedBy: company ? (domain && company.domain?.toLowerCase() === domain ? "domain" : "name") : null,
     });

@@ -313,6 +313,46 @@ describe("company contacts", () => {
     expect(alwaysShowContactIcons(null)).toBe(false);
   });
 
+  it("shows stored contacts for an exhibitor with no website instead of dropping the People tab", () => {
+    const stored = [
+      {
+        fullName: "Aurelio Sahagun",
+        company: "Advita Ortho",
+        jobTitle: "CEO",
+        email: null,
+        mobile: null,
+        country: null,
+        personLinkedInUrl: "https://www.linkedin.com/in/aurelio-sahagun",
+        companyLinkedInUrl: null,
+      },
+    ];
+    const directory = { id: "dc51a0ff-no-website", companyName: "Advita Ortho" } as never;
+    const people = getCompanyContacts(null, directory, stored);
+    expect(people).toHaveLength(1);
+    expect(people![0].personLinkedInUrl).toBe("https://www.linkedin.com/in/aurelio-sahagun");
+    // No stored contacts and no domain: still no People table.
+    expect(getCompanyContacts(null, directory, [])).toBeNull();
+  });
+
+  it("gives every TECHNOBUILD and AAOS People tab the 4Matrix icon rule, and no other event", () => {
+    const technobuild = "100-technobuild-yekaterinburg-2026-09-29";
+    const aaos = "aaos-annual-meeting-las-vegas-nv-2027-03-03";
+    // Websites with no contact file, no website at all — the event alone opts them in.
+    expect(alwaysShowContactIcons("turkov.ru", "TURKOV", "15bca87d", technobuild)).toBe(true);
+    expect(alwaysShowContactIcons(null, "Advita Ortho", "dc51a0ff", aaos)).toBe(true);
+    // Same company at another show keeps its own rule.
+    expect(alwaysShowContactIcons("turkov.ru", "TURKOV", "other-id", "some-other-show-2027")).toBe(false);
+    expect(alwaysShowContactIcons(null, "Advita Ortho", "other-id")).toBe(false);
+    // 4Matrix itself is unchanged.
+    expect(alwaysShowContactIcons("4matrixcloud.com", null, null, "bett-2027")).toBe(true);
+  });
+
+  it("gives the Batch-50 events' People tabs the 4Matrix icon rule", () => {
+    expect(alwaysShowContactIcons(null, "Linde Engineering", "x1", "carbon-capture-technology-conference-and-expo-europe-hamburg-2026-10-20")).toBe(true);
+    expect(alwaysShowContactIcons("example.com", "Tobler AG", "x2", "baumag-baumaschinen-messe-lucerne-2027-01-21")).toBe(true);
+    expect(alwaysShowContactIcons("example.com", "Tobler AG", "x2", "baumag-2028")).toBe(false);
+  });
+
   it("imports all 6 4Matrix contacts with individual LinkedIn URLs and folds in the directory contact", () => {
     const contacts = getCompanyContacts("4matrixcloud.com", {
       companyName: "4Matrix",

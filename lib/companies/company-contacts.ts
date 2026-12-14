@@ -968,11 +968,46 @@ const ALWAYS_SHOW_CONTACT_ICONS = new Set([
   "adeka-abtokyo",
 ]);
 
+/**
+ * Events whose every exhibitor People tab uses the 4Matrix contact-icon rule:
+ * the LinkedIn + paper-plane pair on every row, inert where the contact has no
+ * verified LinkedIn URL (owner's 2026-12-14 instruction). Matched by event slug
+ * so the rule never leaks to the same company exhibiting at another show.
+ */
+const ALWAYS_SHOW_CONTACT_ICONS_EVENTS = new Set([
+  "100-technobuild-yekaterinburg-2026-09-29",
+  "aaos-annual-meeting-las-vegas-nv-2027-03-03",
+  // Batch-50 contact discovery (2026-12-14): the 20 events whose People tabs
+  // received contacts. Their tabs hold only that batch's 1,885 contacts.
+  "aquatech-amsterdam-amsterdam-2027-03-09",
+  "asphaltica-world-bologna-2026-10-07",
+  "automotive-testing-expo-north-america-novi-mi-2026-10-27",
+  "automotive-testing-expo-china-shanghai-2026-08-26",
+  "batireno-energie-and-habitat-namur-namur-2026-10-10",
+  "baumag-baumaschinen-messe-lucerne-2027-01-21",
+  "beijing-infocomm-china-beijing-2027-04-14",
+  "big-5-global-dubai-2026-11-23",
+  "big-data-and-ai-world-paris-paris-2026-11-18",
+  "bondexpo-stuttgart-2026-10-06",
+  "brazil-windpower-sao-paulo-2026-10-27",
+  "british-dental-conference-and-dentistry-show-birmingham-2027-05-14",
+  "buildex-alberta-calgary-ab-2026-10-21",
+  "buildex-vancouver-vancouver-bc-2027-02-10",
+  "cabsat-dubai-2026-10-05",
+  "cam-eurasia-glass-istanbul-2026-11-21",
+  "canterbury-home-show-christchurch-2026-10-16",
+  "caravan-salon-dusseldorf-dusseldorf-2026-08-28",
+  "carbon-capture-technology-conference-and-expo-europe-hamburg-2026-10-20",
+  "cardiovascular-professional-care-london-2026-10-20",
+]);
+
 export function alwaysShowContactIcons(
   domain: string | null,
   companyName?: string | null,
-  exhibitorId?: string | null
+  exhibitorId?: string | null,
+  eventSlug?: string | null
 ): boolean {
+  if (eventSlug && ALWAYS_SHOW_CONTACT_ICONS_EVENTS.has(eventSlug)) return true;
   const key = resolveContactKey(domain, companyName, exhibitorId);
   return key ? ALWAYS_SHOW_CONTACT_ICONS.has(key) : false;
 }
@@ -997,9 +1032,15 @@ export function getCompanyContacts(
    */
   extraContacts: CompanyContact[] = []
 ): CompanyContact[] | null {
+  // Stored contacts are enough on their own: an exhibitor with no website
+  // (29 AAOS and 3 TECHNOBUILD exhibitors) is keyed by its id, so its People
+  // tab is shown instead of being dropped for want of a domain. The id key
+  // matches no contact file or override, so nothing else is attached.
   const key =
     resolveContactKey(domain, directory?.companyName, directory?.id) ??
-    (extraContacts.length ? domain?.toLowerCase() ?? null : null);
+    (extraContacts.length
+      ? domain?.toLowerCase() ?? (directory?.id ? `exhibitor:${directory.id}` : null)
+      : null);
   if (!key) return null;
   const file = CONTACT_FILES[key];
   if (!file && extraContacts.length === 0) return null;
