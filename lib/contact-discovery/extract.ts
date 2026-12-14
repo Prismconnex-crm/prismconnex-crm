@@ -242,9 +242,9 @@ export function linkedInLinks(html: string): LinkedInLink[] {
     if (seen.has(url)) continue;
     seen.add(url);
     const ctx = htmlToText(norm.slice(Math.max(0, (m.index ?? 0) - 1500), m.index)).slice(-200);
-    const names = [...ctx.matchAll(/([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+(?:\s[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+){1,3})/g)]
+    const names = Array.from(ctx.matchAll(/([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+(?:\s[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+){1,3})/g))
       .map((x) => x[1])
-      .filter((n) => n.split(" ").every((w) => !NOT_A_NAME.test(w)));
+      .filter((n) => n.split(" ").every((w: string) => !NOT_A_NAME.test(w)));
     out.push({ url, nearbyName: names.length ? names[names.length - 1] : null, context: ctx.trim() });
   }
   return out;
@@ -262,7 +262,7 @@ export function linkedInSlugMatches(url: string, fullName: string): boolean {
 export function officerDisplayName(registerName: string): string {
   const [last, rest] = registerName.split(",");
   if (!rest) return registerName.trim();
-  const surname = last.trim().toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase());
+  const surname = last.trim().toLowerCase().replace(/(^|[\s'-])[a-zà-öø-ÿ\u0100-\u024f]/g, (m) => m.toUpperCase());
   return `${rest.trim()} ${surname}`;
 }
 

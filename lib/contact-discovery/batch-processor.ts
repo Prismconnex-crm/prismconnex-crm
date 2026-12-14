@@ -134,7 +134,8 @@ export async function processEvents(
   };
 
   const record = (ex: ExhibitorRecord, patch: Partial<CompanyProgress>) => {
-    const prior = state.companies[ex.id];
+    // Absent on first sight of an exhibitor; its fields override the defaults below.
+    const prior: Partial<CompanyProgress> | undefined = state.companies[ex.id];
     state.companies[ex.id] = {
       exhibitorId: ex.id,
       eventSlug: ex.eventSlug,
