@@ -344,7 +344,6 @@ export function EventDetailView({ event }: { event: FindShowEvent }) {
                             </div>
                             <EventMap locationName={`${event.venue}, ${event.city}, ${event.country}`} cityKey={event.seedCity} className="h-[240px] shadow-2xl" />
                             <div className="space-y-4">
-                                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#22304A]"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-300">Venue Distance</span><span className="text-[13px] font-bold leading-snug text-slate-900 dark:text-white">Calculating...</span></div>
                                 <a
                                     href={googleMapsUrl(`${event.venue}, ${event.city}, ${event.country}`)}
                                     target="_blank"

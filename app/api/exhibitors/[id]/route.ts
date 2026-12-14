@@ -13,9 +13,12 @@ export const dynamic = "force-dynamic";
  *
  * Backs the BETT exhibitor profile on the Companies page. The exhibitor record
  * carries everything the show's own directory published (named contact, job
- * title, LinkedIn, stand, phone); the company row adds the firmographics the
- * directory never had (founded, employee range). Either half may be missing,
- * and the UI says "Not available" rather than inventing a value.
+ * title, LinkedIn, stand, phone), plus the firmographics the directory never
+ * had — founded and employee range, read from the company's own website by
+ * scripts/enrich-exhibitor-firmographics.mjs. The matched company row is the
+ * fallback for those two, and the only source for headquarters and region.
+ * Either half may be missing, and the UI says "Not available" rather than
+ * inventing a value.
  *
  * Matching is domain-first and name-second, deliberately in that order: two
  * companies can share a trading name, but a registered domain is unique. The
@@ -186,6 +189,17 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         industry: exhibitor.industry,
         industryEvidence: exhibitor.industryEvidence,
         industrySource: exhibitor.industrySource,
+        // Firmographics read from the company's own site. Sent separately from
+        // `company` because they are a different claim: these are what the
+        // company publishes about itself, where company.founded would be what
+        // the discovery dataset holds. The profile prefers these and says so.
+        founded: exhibitor.founded,
+        employeeRange: exhibitor.employeeRange,
+        // Exact headcount when a source stated one number (filed accounts,
+        // Wikidata, the company's own site); the profile shows it over the range.
+        employeeCount: exhibitor.employeeCount,
+        firmographicsEvidence: exhibitor.firmographicsEvidence,
+        firmographicsSource: exhibitor.firmographicsSource,
       },
       // Imported contact list for this company (People table), or null when
       // none was imported — the profile then shows the directory contact card.
