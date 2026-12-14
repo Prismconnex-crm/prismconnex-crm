@@ -172,6 +172,8 @@ export class ProfileRepository {
             notifyDeal: boolean;
             notifyTask: boolean;
             notifySystem: boolean;
+            notifyMeeting: boolean;
+            notifyMessage: boolean;
         }
     ) {
         return prisma.profile.update({ where: { id }, data });

@@ -25,6 +25,9 @@ export type CalendarProvider = (typeof CALENDAR_PROVIDERS)[number];
 /** The OAuth client registration a provider uses. */
 export type CalendarOAuthApp = "google" | "microsoft";
 
+/** Incremental Microsoft Graph permission sets carried through the shared OAuth callback. */
+export type MicrosoftOAuthCapability = "calendar" | "mail.read" | "mail.send";
+
 export const CALENDAR_OAUTH_APPS: readonly CalendarOAuthApp[] = ["google", "microsoft"];
 
 export const CALENDAR_PROVIDER_META: Record<
@@ -74,8 +77,12 @@ export function missingCalendarEnv(provider: CalendarProvider, env: Env = proces
     const prefix = oauthAppFor(provider) === "google" ? "GOOGLE" : "MICROSOFT";
     const missing: string[] = [];
 
-    if (!present(env[`${prefix}_CLIENT_ID`])) missing.push(`${prefix}_CLIENT_ID`);
-    if (!present(env[`${prefix}_CLIENT_SECRET`])) missing.push(`${prefix}_CLIENT_SECRET`);
+    for (const name of [`${prefix}_CLIENT_ID`, `${prefix}_CLIENT_SECRET`]) {
+        const value = env[name]?.trim();
+        const placeholder = prefix === "MICROSOFT" &&
+            /^(?:paste-(?:application-client-id|client-secret-value)|your-(?:application-client-id|client-id|client-secret(?:-value)?)|<[^>]+>)$/i.test(value ?? "");
+        if (!present(value) || placeholder) missing.push(name);
+    }
 
     const key = env.INTEGRATIONS_ENCRYPTION_KEY?.trim() ?? "";
     if (key.length < MIN_ENCRYPTION_KEY_LENGTH) missing.push("INTEGRATIONS_ENCRYPTION_KEY");
@@ -101,7 +108,40 @@ const GOOGLE_CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.cal
 const GOOGLE_SCOPES = ["openid", "email", GOOGLE_CALENDAR_SCOPE, GOOGLE_CALENDAR_LIST_SCOPE];
 
 const MICROSOFT_CALENDAR_SCOPE = "Calendars.ReadWrite";
-const MICROSOFT_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read", MICROSOFT_CALENDAR_SCOPE];
+const MICROSOFT_BASE_SCOPES = ["openid", "email", "profile", "offline_access", "User.Read"];
+const MICROSOFT_CAPABILITY_SCOPES: Record<MicrosoftOAuthCapability, string> = {
+    calendar: MICROSOFT_CALENDAR_SCOPE,
+    "mail.read": "Mail.Read",
+    "mail.send": "Mail.Send",
+};
+
+export function isMicrosoftOAuthCapability(value: unknown): value is MicrosoftOAuthCapability {
+    return value === "calendar" || value === "mail.read" || value === "mail.send";
+}
+
+function normalizeMicrosoftScope(scope: string) {
+    const clean = scope.trim();
+    if (/^https:\/\/graph\.microsoft\.com\//i.test(clean)) return clean.split("/").pop() ?? clean;
+    return clean;
+}
+
+/** Merges existing grants with only the capability the user just requested. */
+export function microsoftScopesFor(capability: MicrosoftOAuthCapability, previouslyGranted = "") {
+    const scopes = new Map<string, string>();
+    for (const scope of [...MICROSOFT_BASE_SCOPES, ...previouslyGranted.split(/\s+/), MICROSOFT_CAPABILITY_SCOPES[capability]]) {
+        const normalized = normalizeMicrosoftScope(scope);
+        if (normalized) {
+            const key = normalized.toLowerCase();
+            if (!scopes.has(key)) scopes.set(key, normalized);
+        }
+    }
+    return Array.from(scopes.values()).join(" ");
+}
+
+export function hasMicrosoftScope(granted: string | undefined | null, required: string) {
+    const want = required.toLowerCase();
+    return (granted ?? "").split(/\s+/).some((scope) => normalizeMicrosoftScope(scope).toLowerCase() === want);
+}
 
 export function microsoftTenantFor(provider: CalendarProvider) {
     return provider === "outlook" ? "consumers" : "organizations";
@@ -114,7 +154,7 @@ export function calendarTokenEndpoint(provider: CalendarProvider) {
 }
 
 export function calendarScopesFor(provider: CalendarProvider) {
-    return (provider === "google" ? GOOGLE_SCOPES : MICROSOFT_SCOPES).join(" ");
+    return provider === "google" ? GOOGLE_SCOPES.join(" ") : microsoftScopesFor("calendar");
 }
 
 export function buildCalendarAuthorizeUrl(params: {
@@ -123,6 +163,8 @@ export function buildCalendarAuthorizeUrl(params: {
     redirectUri: string;
     state: string;
     codeChallenge: string;
+    capability?: MicrosoftOAuthCapability;
+    grantedScopes?: string;
 }) {
     const { provider } = params;
     const url =
@@ -135,7 +177,12 @@ export function buildCalendarAuthorizeUrl(params: {
     url.searchParams.set("client_id", params.clientId);
     url.searchParams.set("redirect_uri", params.redirectUri);
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", calendarScopesFor(provider));
+    url.searchParams.set(
+        "scope",
+        provider === "google"
+            ? calendarScopesFor(provider)
+            : microsoftScopesFor(params.capability ?? "calendar", params.grantedScopes)
+    );
     url.searchParams.set("state", params.state);
     url.searchParams.set("code_challenge", params.codeChallenge);
     url.searchParams.set("code_challenge_method", "S256");

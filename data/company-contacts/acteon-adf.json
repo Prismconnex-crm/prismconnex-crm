@@ -1,0 +1,1006 @@
+{
+  "domain": "acteon-adf",
+  "source": "contacts_added_to_excel.xlsx",
+  "contacts": [
+    {
+      "fullName": "Remi Poncet",
+      "company": "Acteon Group",
+      "jobTitle": "Area Managing Director",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Simone Samuele Mastri",
+      "company": "Acteon Group",
+      "jobTitle": "Imaging Applicant Specialist | Sales & Key Account Management",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Yuqing Hu",
+      "company": "Acteon Group",
+      "jobTitle": "Ingénieur d'intelligence artificielle",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Steve Andregg",
+      "company": "Acteon Group",
+      "jobTitle": "Managing Area Director- Americas",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Hazem Nashashibi",
+      "company": "Acteon Group",
+      "jobTitle": "Area Manger - Medical & Dental - Optical Imaging and Radiology",
+      "email": null,
+      "mobile": null,
+      "country": null,
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Haywood F.",
+      "company": "Acteon Group",
+      "jobTitle": "Operations",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Florent Marque-Pucheu",
+      "company": "Acteon Group",
+      "jobTitle": "Head of Business Analysis, Planning and Corporate projects",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sasha Boden",
+      "company": "Acteon Group",
+      "jobTitle": "Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alexander Demund",
+      "company": "Acteon Group",
+      "jobTitle": "Head of Inside Sales",
+      "email": null,
+      "mobile": null,
+      "country": "Germany",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cyril Thomas",
+      "company": "Acteon Group",
+      "jobTitle": "IT Application and Data Manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rainer Wagner",
+      "company": "Acteon Group",
+      "jobTitle": "General Manager Central Europe",
+      "email": null,
+      "mobile": null,
+      "country": "Germany",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jose Angel Bermudez",
+      "company": "Acteon Group",
+      "jobTitle": "GM France",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cyril Lehmann",
+      "company": "Acteon Group",
+      "jobTitle": "Area Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Switzerland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mira Sayah",
+      "company": "Acteon Group",
+      "jobTitle": "Regulatory Affairs Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rachel Torres",
+      "company": "Acteon Group",
+      "jobTitle": "Manufacturer Representative",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Roger Van Eijsden",
+      "company": "Acteon Group",
+      "jobTitle": "Area Salesmanager",
+      "email": null,
+      "mobile": null,
+      "country": "Netherlands",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Albane Bernier",
+      "company": "Acteon Group",
+      "jobTitle": "Global Product Manager - Medical imaging products",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andy Luberti",
+      "company": "Acteon Group",
+      "jobTitle": "Dental Imaging Sales Manager Netherlands at Acteon",
+      "email": null,
+      "mobile": null,
+      "country": "Netherlands",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Stancey Coughlan",
+      "company": "Acteon Group",
+      "jobTitle": "General Manager Northern Europe & South Africa",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mantas A.",
+      "company": "Acteon Group",
+      "jobTitle": "Equipment",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Amy Hayes",
+      "company": "Acteon Group",
+      "jobTitle": "Acteon Global Clinical Education Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lucas Vandellos",
+      "company": "Acteon Group",
+      "jobTitle": "Responsable croissance et communication digitale / Growth and digital communication manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tara Anderson",
+      "company": "Acteon Group",
+      "jobTitle": "Equipment Sales Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Federica Genoni",
+      "company": "Acteon Group",
+      "jobTitle": "Impiegato d'ufficio",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julie Marion",
+      "company": "Acteon Group",
+      "jobTitle": "Digital Communication Project Manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Loris De Mattio",
+      "company": "Acteon Group",
+      "jobTitle": "Area Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Thyrone Hostler",
+      "company": "Acteon Group",
+      "jobTitle": "Account Manager",
+      "email": null,
+      "mobile": null,
+      "country": "United Kingdom",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andrea Castellini",
+      "company": "Acteon Group",
+      "jobTitle": "Country manager Italy, Greece, Albania",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julien Peltier",
+      "company": "Acteon Group",
+      "jobTitle": "General Manager Eastern Europe & Africa",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jean-Guillaume Cruse",
+      "company": "Acteon Group",
+      "jobTitle": "Group Legal & Compliance Director",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sandra Della-Fina",
+      "company": "Acteon Group",
+      "jobTitle": "Area Sales Manager Equipment BeLux",
+      "email": null,
+      "mobile": null,
+      "country": "Netherlands",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Iolanda Decorato",
+      "company": "Acteon Group",
+      "jobTitle": "Clinical Education Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Xavier Claverie",
+      "company": "Acteon Group",
+      "jobTitle": "Directeur des systèmes d'information",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Olympe Leroy",
+      "company": "Acteon Group",
+      "jobTitle": "Assistante ADV export",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Yohann Rosso",
+      "company": "Acteon Group",
+      "jobTitle": "Chargé d’affaires réglementaires / Regulatory affairs specialist",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Peggy Bonnet Boismond",
+      "company": "Acteon Group",
+      "jobTitle": "Directrice RH France",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Massimo Albe",
+      "company": "Acteon Group",
+      "jobTitle": "Technical Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Chris Strange",
+      "company": "Acteon Group",
+      "jobTitle": "Imaging/Clinical Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Céline Koziol",
+      "company": "Acteon Group",
+      "jobTitle": "Directrice d'usines Mérignac Industries",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Louna Archipczuk",
+      "company": "Acteon Group",
+      "jobTitle": "Technicienne R&D Chimie Analytique",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Milena Peroni",
+      "company": "Acteon Group",
+      "jobTitle": "Quality and Regulatory Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Agostino Rappazzo",
+      "company": "Acteon Group",
+      "jobTitle": "Software Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Daniele Marsi",
+      "company": "Acteon Group",
+      "jobTitle": "Agente di vendita",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alexandre Hamadi",
+      "company": "Acteon Group",
+      "jobTitle": "Technicien contrôle qualité",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anas Shanou",
+      "company": "Acteon Group",
+      "jobTitle": "Country Manager, GCC",
+      "email": null,
+      "mobile": null,
+      "country": null,
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kathy B.",
+      "company": "Acteon Group",
+      "jobTitle": "Financial",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rémy Broustaut",
+      "company": "Acteon Group",
+      "jobTitle": "Responsable comptabilité",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Muriel Darquié",
+      "company": "Acteon Group",
+      "jobTitle": "Déléguée régionale",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Marco Bergo",
+      "company": "Acteon Group",
+      "jobTitle": "Testing Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Fabrice Duchamp",
+      "company": "Acteon Group",
+      "jobTitle": "Directeur des services generaux",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Howard W.",
+      "company": "Acteon Group",
+      "jobTitle": "Repair",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andrea Bionda",
+      "company": "Acteon Group",
+      "jobTitle": "Computer Vision & AI Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lisa D.",
+      "company": "Acteon Group",
+      "jobTitle": "Accounting",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jorjan Poch",
+      "company": "Acteon Group",
+      "jobTitle": "COMERCIAL",
+      "email": null,
+      "mobile": null,
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lorena Verdugo",
+      "company": "Acteon Group",
+      "jobTitle": "Delegada comercial ventas",
+      "email": null,
+      "mobile": null,
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Joan Pascual Morla",
+      "company": "Acteon Group",
+      "jobTitle": "Especialista en imagen digital dental",
+      "email": null,
+      "mobile": null,
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lorena Lobo",
+      "company": "Acteon Group",
+      "jobTitle": "Assemblatore e collaudatore elettromedicale",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Stefano Coos",
+      "company": "Acteon Group",
+      "jobTitle": "Tecnico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tracy C.",
+      "company": "Acteon Group",
+      "jobTitle": "Senior",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Fabio Mancassola",
+      "company": "Acteon Group",
+      "jobTitle": "laurea informatica",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Arianna Sculco",
+      "company": "Acteon Group",
+      "jobTitle": "apprendista metalmeccanico",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Maciek Jerominek",
+      "company": "Acteon Group",
+      "jobTitle": "Sales Manager Cental Eastern Europe",
+      "email": null,
+      "mobile": null,
+      "country": "Poland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rosario Nicolas Galluzzo",
+      "company": "Acteon Group",
+      "jobTitle": "Senior Program Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Italy",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Laurent Brochard",
+      "company": "Acteon Group",
+      "jobTitle": "Chargé d'affaires réglementaires / Regulatory Affairs Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mélanie Barataud",
+      "company": "Acteon Group",
+      "jobTitle": "Contrôleur de gestion industriel",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Hicham Maarfi",
+      "company": "Acteon Group",
+      "jobTitle": "Sales Force effectiveness Manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Pacôme Barillon",
+      "company": "Acteon Group",
+      "jobTitle": "Apprentice Financial Controller",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Bradley Klein",
+      "company": "Acteon Group",
+      "jobTitle": "Clinical and Imaging Specialist",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Xavier Guenaire",
+      "company": "Acteon Group",
+      "jobTitle": "Directeur National des Ventes Division Imagerie et OEM",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Véronique Marthe Chatellier",
+      "company": "Acteon Group",
+      "jobTitle": "Délégué régional dentaire - Territory Manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Pauline Renaudin",
+      "company": "Acteon Group",
+      "jobTitle": "Responsable événementiel",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lou David-Bordier",
+      "company": "Acteon Group",
+      "jobTitle": "Alternante chef produit",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Loubna Bellouk",
+      "company": "Acteon Group",
+      "jobTitle": "Chargée de validation des procédés",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julie Husson",
+      "company": "Acteon Group",
+      "jobTitle": "Global Communication and Event manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Lisa Gasparotto Menebhi",
+      "company": "Acteon Group",
+      "jobTitle": "International & Marketing Management Controller",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cécilia Geffroy",
+      "company": "Acteon Group",
+      "jobTitle": "Head of Clinical Education & training",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Raynald Prouin",
+      "company": "Acteon Group",
+      "jobTitle": "Chef de projet",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Christophe Lavenir",
+      "company": "Acteon Group",
+      "jobTitle": "Expert Imagerie",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Flemming Rishøj",
+      "company": "Acteon Group",
+      "jobTitle": "Nordic Market Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Denmark",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Kristel Rolland",
+      "company": "Acteon Group",
+      "jobTitle": "Chief Marketing Officer",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Philippe Vadillo",
+      "company": "Acteon Group",
+      "jobTitle": "Executive Strategic Project Director",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Coralie Gauthier",
+      "company": "Acteon Group",
+      "jobTitle": "Juriste",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sarah Dubois-Moueddene",
+      "company": "Acteon Group",
+      "jobTitle": "Aternante Qualité",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Marianne Belcari",
+      "company": "Acteon Group",
+      "jobTitle": "Global Innovation Product Manager",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nicolas Ploquin",
+      "company": "Acteon Group",
+      "jobTitle": "Chief Executive Officer",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Zakaria Ziad",
+      "company": "Acteon Group",
+      "jobTitle": "Process Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Karine Dousseau",
+      "company": "Acteon Group",
+      "jobTitle": "Coordinatrice ordonnancement",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Julien Barnéoud",
+      "company": "Acteon Group",
+      "jobTitle": "Directeur R&D Digital",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Eren Gündüz",
+      "company": "Acteon Group",
+      "jobTitle": "Senior Regional Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Turkey",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anne Waitzenegger",
+      "company": "Acteon Group",
+      "jobTitle": "Global Product Manager Equipment & Manual Instrumentation",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Nicolas Nael",
+      "company": "Acteon Group",
+      "jobTitle": "Responsable education clinique",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sabrina Capron Richard",
+      "company": "Acteon Group",
+      "jobTitle": "Global Innovation Product Manager at Acteon",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ines Lefeuvre",
+      "company": "Acteon Group",
+      "jobTitle": "Coordinateur chaîne logistique",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Chris Yip",
+      "company": "Acteon Group",
+      "jobTitle": "Area Managing Director, Asia Pacific & Middle East",
+      "email": null,
+      "mobile": null,
+      "country": "Singapore",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rémi Fournier",
+      "company": "Acteon Group",
+      "jobTitle": "Directeur de production",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Josépha Germain",
+      "company": "Acteon Group",
+      "jobTitle": "Chargée de mission RH et paie",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ahmad A.",
+      "company": "Acteon Group",
+      "jobTitle": "Customer",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jean-Charles Le Corre",
+      "company": "Acteon Group",
+      "jobTitle": "Group CFO LBO (1000 employees)",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Dave Koster",
+      "company": "Acteon Group",
+      "jobTitle": "Chief Customer Care Officer",
+      "email": null,
+      "mobile": null,
+      "country": "Switzerland",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Amer S.",
+      "company": "Acteon Group",
+      "jobTitle": "General",
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

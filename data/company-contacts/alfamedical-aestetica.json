@@ -1,0 +1,256 @@
+{
+  "domain": "alfamedical-aestetica",
+  "source": "contacts_all_companies.xlsx",
+  "contacts": [
+    {
+      "fullName": "Bruno Reis",
+      "company": "Alfa Medical",
+      "jobTitle": "Sócio proprietário",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Belal Aldobaee",
+      "company": "Alfa Medical",
+      "jobTitle": "Doctor",
+      "email": null,
+      "mobile": null,
+      "country": "Saudi Arabia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Thiago Marins Oliveira",
+      "company": "Alfa Medical",
+      "jobTitle": "Diretor de negócios",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Abdalla Elsohely",
+      "company": "Alfa Medical",
+      "jobTitle": "General Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Saudi Arabia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Isadora Matos",
+      "company": "Alfa Medical",
+      "jobTitle": "Técnico de enfermagem",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Carmen Ungureanu",
+      "company": "Alfa Medical",
+      "jobTitle": "Medic Primar",
+      "email": null,
+      "mobile": null,
+      "country": "Romania",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Ahmed Ameen",
+      "company": "Alfa Medical",
+      "jobTitle": "صيدلي",
+      "email": null,
+      "mobile": null,
+      "country": "Egypt",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Gustavo Alvarado",
+      "company": "Alfa Medical",
+      "jobTitle": "coordinador de imagenologia",
+      "email": null,
+      "mobile": null,
+      "country": "Mexico",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Andy Chandler",
+      "company": "Alfa Medical",
+      "jobTitle": "Customer Service Sales Advisor",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Marcelo Hilário",
+      "company": "Alfa Medical",
+      "jobTitle": "Instrumentador cirurgico",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mohamed Naguib",
+      "company": "Alfa Medical",
+      "jobTitle": "Owner",
+      "email": null,
+      "mobile": null,
+      "country": "Egypt",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rana Naguib",
+      "company": "Alfa Medical",
+      "jobTitle": "Co Chairman",
+      "email": null,
+      "mobile": null,
+      "country": "Egypt",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "J. C.",
+      "company": "Alfa Medical",
+      "jobTitle": null,
+      "email": null,
+      "mobile": null,
+      "country": "United States",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Carlos Eduardo Guzmán Murcia",
+      "company": "Alfa Medical",
+      "jobTitle": "Gerente Comercial",
+      "email": null,
+      "mobile": null,
+      "country": "Colombia",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Susana Lamonica",
+      "company": "Alfa Medical",
+      "jobTitle": "Enfermera Laboral",
+      "email": null,
+      "mobile": null,
+      "country": "Argentina",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Elizandra Ferreira",
+      "company": "Alfa Medical",
+      "jobTitle": "Assistente de farmacêutico",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Yunjong Jeong",
+      "company": "Alfa Medical",
+      "jobTitle": "Executive Sales Manager",
+      "email": null,
+      "mobile": null,
+      "country": "South Korea",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Am Birman-Vysotski",
+      "company": "Alfa Medical",
+      "jobTitle": "Manager",
+      "email": null,
+      "mobile": null,
+      "country": "Israel",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Mohamad Mustafa Hamadain",
+      "company": "Alfa Medical",
+      "jobTitle": "vetranirui",
+      "email": null,
+      "mobile": null,
+      "country": "Sudan",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Antoaneta Serban",
+      "company": "Alfa Medical",
+      "jobTitle": "Reprezentant Medical",
+      "email": null,
+      "mobile": null,
+      "country": "Romania",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Maria Morales",
+      "company": "Alfa Medical",
+      "jobTitle": "administrativa",
+      "email": null,
+      "mobile": null,
+      "country": "Spain",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Thiago Chaves",
+      "company": "Alfa Medical",
+      "jobTitle": "Coordenador de Logística - Expedição",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Gaus Inamdar",
+      "company": "Alfa Medical",
+      "jobTitle": "Salesperson",
+      "email": null,
+      "mobile": null,
+      "country": "India",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Renata Silva",
+      "company": "Alfa Medical",
+      "jobTitle": "Secretária",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Cristian Cris",
+      "company": "Alfa Medical",
+      "jobTitle": "Consultor",
+      "email": null,
+      "mobile": null,
+      "country": "Brazil",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

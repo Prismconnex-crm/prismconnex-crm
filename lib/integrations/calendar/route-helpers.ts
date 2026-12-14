@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ApiError } from "@/lib/http/errors";
+import { ApiError, TooManyRequestsError } from "@/lib/http/errors";
 import { calendarErrorMessage, type CalendarErrorKey } from "./errors";
 import type { CalendarIntegrationError } from "./oauth";
 import type { CalendarProvider } from "./providers";
@@ -46,8 +46,13 @@ const STATUS: Partial<Record<CalendarErrorKey, number>> = {
     database_not_ready: 503,
     database_unavailable: 503,
     provider_api_failed: 502,
+    rate_limited: 429,
 };
 
 export function calendarApiError(error: CalendarIntegrationError) {
+    if (error.code === "rate_limited") return new TooManyRequestsError(
+        `${calendarErrorMessage(error.code)}${error.retryAfterSeconds ? ` Retry in ${error.retryAfterSeconds} seconds.` : ""}`,
+        error.retryAfterSeconds
+    );
     return new ApiError(calendarErrorMessage(error.code), STATUS[error.code] ?? 500, { reason: error.code });
 }

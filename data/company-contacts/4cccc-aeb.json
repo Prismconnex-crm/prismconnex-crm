@@ -1,0 +1,23 @@
+{
+  "domain": "4cccc-aeb",
+  "source": "Prospeo_Company_Contacts_Ready.xlsx — Advanced Engineering Belgium, Ghent 2027 (advanced-engineering-belgium-ghent-2027-05-26) — 4C Creative CadCam Consultants (EventExhibitor 21bdd992-17ab-4911-a88d-ee8bac2c9d7d)",
+  "contacts": [
+    {
+      "slNo": 1,
+      "fullName": "Els Rappard-Oostland",
+      "company": "4C Creative CadCam Consultants",
+      "jobTitle": "Adviseur van 4C",
+      "email": null,
+      "mobile": null,
+      "country": "Netherlands",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null,
+      "emailStatus": "Reveal email",
+      "mobileStatus": "No mobile",
+      "city": "Emmen",
+      "companySize": 2,
+      "industry": null,
+      "seniority": "Entry"
+    }
+  ]
+}

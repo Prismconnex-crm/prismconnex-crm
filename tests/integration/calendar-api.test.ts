@@ -276,6 +276,14 @@ describe("event input validation", () => {
 });
 
 describe("CalendarIntegrationService token handling", () => {
+    it("does not revoke a Google grant shared with the caller's Gmail connection", async () => {
+        const { CalendarIntegrationService } = await import("@/services/calendar-integration.service");
+        repo.find.mockResolvedValueOnce(await row({ accountEmail: "same@gmail.com" }))
+            .mockResolvedValueOnce({ id: "gmail-row", accountEmail: "same@gmail.com" });
+        await CalendarIntegrationService.disconnect(TENANT, "google");
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(repo.delete).toHaveBeenCalledWith("conn-1");
+    });
     async function row(overrides: Record<string, unknown> = {}) {
         const { encryptSecret } = await import("@/lib/integrations/token-crypto");
         return {

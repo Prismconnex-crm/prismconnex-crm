@@ -26,6 +26,8 @@ export const CALENDAR_ERROR_CODES = [
     "not_connected",
     "not_found",
     "invalid_request",
+    "account_mismatch",
+    "rate_limited",
 ] as const;
 
 export type CalendarErrorCode = (typeof CALENDAR_ERROR_CODES)[number];
@@ -58,6 +60,8 @@ const MESSAGES: Record<CalendarErrorKey, string> = {
     not_connected: "This calendar isn't connected. Connect it from Integrations → Calendar first.",
     not_found: "That calendar or event no longer exists at the provider.",
     invalid_request: "The calendar provider rejected the event details. Check the dates and attendees and try again.",
+    account_mismatch: "A different Microsoft account was selected. Disconnect the current account before switching.",
+    rate_limited: "Microsoft Graph is temporarily rate limiting requests. Please retry after the indicated delay.",
     unknown: "Something went wrong while connecting your calendar. Please try again.",
 };
 

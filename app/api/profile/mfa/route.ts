@@ -4,6 +4,8 @@ import { requireSessionUser } from "@/lib/auth/require-session";
 import { requireSupabaseAccessToken } from "@/lib/supabase/access-token";
 import { MfaCodeSchema } from "@/models/profile";
 import { AccountSecurityService } from "@/services/account-security.service";
+import { resolveTenant } from "@/lib/auth/tenant";
+import { NotificationService } from "@/services/notification.service";
 
 /**
  * Two-factor authentication (TOTP).
@@ -60,6 +62,11 @@ export async function DELETE(request: Request) {
         const { code } = validateBody(MfaCodeSchema, await request.json());
 
         await AccountSecurityService.disableMfa({ accessToken, code });
+        const tenant = await resolveTenant();
+        if (tenant) await NotificationService.createSystem(tenant.workspaceId, tenant.userId, {
+            type: "security.mfa_changed", eventKey: `security:mfa:disabled:${tenant.userId}:${Date.now()}`,
+            title: "Two-factor authentication disabled", description: "Two-factor authentication was disabled for your account.", href: "/app/profile?tab=security",
+        }).catch(() => undefined);
 
         return jsonOk({ message: "Two-factor authentication disabled." });
     } catch (error) {

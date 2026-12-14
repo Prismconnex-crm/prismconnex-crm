@@ -4,12 +4,16 @@ import type { CalendarProvider } from "@/lib/integrations/calendar/providers";
 /** A calendar connection as the browser sees it — never any token. */
 export type CalendarConnectionDTO = {
     provider: CalendarProvider;
+    accountId: string | null;
     accountEmail: string | null;
-    /** connected | expired | error */
-    status: "connected" | "expired" | "error";
+    scopes: string;
+    /** connected | expired | error | disconnected */
+    status: "connected" | "expired" | "error" | "disconnected";
     lastError: string | null;
     connectedAt: string;
     lastCheckedAt: string | null;
+    lastMailSyncAt: string | null;
+    lastCalendarSyncAt: string | null;
 };
 
 export type CalendarProviderStatusDTO = {
@@ -59,6 +63,22 @@ export type CalendarEventDTO = {
     webLink: string | null;
     /** Google Meet conference URL, if the event has a video conference. */
     meetingUrl: string | null;
+    /** The event's own colour (Google colorId), or null to use its calendar's colour. */
+    color?: string | null;
+    /** Set on an occurrence of a recurring series; edits apply to this occurrence only. */
+    recurringEventId?: string | null;
+    /** IANA zone the organiser scheduled the event in, when the provider reports one. */
+    timeZone?: string | null;
+};
+
+/** A calendar the sync could not read; the others are still returned. */
+export type CalendarSyncFailureDTO = { calendarId: string; reason: string; message: string };
+
+export type CalendarSyncResponse = {
+    events: CalendarEventDTO[];
+    failures: CalendarSyncFailureDTO[];
+    /** ISO time of this sync when every calendar succeeded, otherwise the last full success (or null). */
+    syncedAt: string | null;
 };
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -81,6 +101,8 @@ const eventFields = {
     /** IANA zone Google should display the event in; the instant itself comes from the offset. */
     timeZone: z.string().max(64).optional(),
     attendees: z.array(z.string().trim().email()).max(100).optional(),
+    /** Google only: ask Google to attach a new Meet conference. Ignored elsewhere. */
+    addMeetLink: z.boolean().optional(),
 };
 
 function checkRange(v: { start?: string; end?: string }, ctx: z.RefinementCtx) {
@@ -128,3 +150,27 @@ export const CalendarEventListQuerySchema = z
         message: "The range can be at most one year",
         path: ["to"],
     });
+
+/** Calendars read in one /sync request — enough for every list a person keeps visible. */
+export const MAX_SYNC_CALENDARS = 25;
+
+/**
+ * GET /api/integrations/calendar/[provider]/sync?calendarIds=a,b&from=&to=
+ * Events from several calendars for the visible range of the in-app calendar.
+ */
+export const CalendarSyncQuerySchema = z
+    .object({
+        calendarIds: z
+            .string()
+            .transform((v) => Array.from(new Set(v.split(",").map((id) => id.trim()).filter(Boolean))))
+            .pipe(z.array(z.string().min(1).max(512)).min(1, "Choose at least one calendar").max(MAX_SYNC_CALENDARS)),
+        from: EventTime,
+        to: EventTime,
+    })
+    .transform((q) => ({ calendarIds: q.calendarIds, from: new Date(q.from).toISOString(), to: new Date(q.to).toISOString() }))
+    .refine((q) => q.to > q.from, { message: "to must be after from", path: ["to"] })
+    .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 100 * DAY_MS, {
+        message: "The range can be at most 100 days",
+        path: ["to"],
+    });
+export type CalendarSyncQuery = z.infer<typeof CalendarSyncQuerySchema>;
