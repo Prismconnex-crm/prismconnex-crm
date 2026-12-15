@@ -1,0 +1,22 @@
+[
+ {"n":1,"group":"A","name":"TECHNOBUILD","slug":"100-technobuild-yekaterinburg-2026-09-29"},
+ {"n":2,"group":"A","name":"AAOS Annual Meeting","slug":"aaos-annual-meeting-las-vegas-nv-2027-03-03"},
+ {"n":3,"group":"A","name":"DTS Dental Technology Showcase","slug":"dts-dental-technology-showcase-birmingham-2027-05-14"},
+ {"n":4,"group":"A","name":"Aquatech Amsterdam","slug":"aquatech-amsterdam-amsterdam-2027-03-09"},
+ {"n":5,"group":"A","name":"Pumps & Valves Zurich","slug":"pumps-and-valves-zurich-zurich-2027-12-01"},
+ {"n":6,"group":"A","name":"KBIS Las Vegas","slug":"kbis-kitchen-and-bath-industry-show-las-vegas-nv-2027-02-02"},
+ {"n":7,"group":"A","name":"HD Expo Las Vegas","slug":"hd-expo-conference-las-vegas-nv-2027-05-04"},
+ {"n":8,"group":"B","name":"ADF Congress","slug":"adf-congres-paris-2026-11-24"},
+ {"n":9,"group":"B","name":"ADHESION & BONDING EXPO – TOKYO","slug":"adhesion-and-bonding-expo-tokyo-chiba-2026-09-30"},
+ {"n":10,"group":"B","name":"ADVANCED ENGINEERING – BELGIUM","slug":"advanced-engineering-belgium-ghent-2027-05-26"},
+ {"n":11,"group":"B","name":"ADVANCED TEXTILE EXPO","slug":"advanced-textiles-expo-orlando-fl-2026-11-03"},
+ {"n":12,"group":"B","name":"AESTETICA","slug":"aestetica-napoli-2026-11-07"},
+ {"n":13,"group":"C","name":"BETT Show London 2027","slug":"bett-show-london-2027-01-20"},
+ {"n":14,"group":"C","name":"Advanced Engineering Birmingham","slug":"advanced-engineering-birmingham-birmingham-2026-11-04"},
+ {"n":15,"group":"C","name":"Advanced Manufacturing Madrid","slug":"advanced-manufacturing-madrid-madrid-2026-11-04"},
+ {"n":16,"group":"C","name":"Afbouw Vakdagen","slug":"afbouw-vakdagen-gorinchem-2027-11-10"},
+ {"n":17,"group":"C","name":"100% Optical London","slug":"100-optical-london-2027-02-27"},
+ {"n":18,"group":"C","name":"100% TechnoBuild Yekaterinburg","slug":"100-technobuild-yekaterinburg-2026-09-29"},
+ {"n":19,"group":"C","name":"AAPEX Las Vegas","slug":"aapex-las-vegas-nv-2026-11-03"},
+ {"n":20,"group":"C","name":"AccessAbilities Expo Dubai","slug":"accessabilities-expo-dubai-2026-10-19"}
+]

@@ -11,7 +11,7 @@ function safeNextLink(nextLink: string) {
 }
 async function call<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
-  try { res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers }, cache: "no-store" }); }
+  try { res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers }, cache: "no-store", signal: init.signal ?? AbortSignal.timeout(20_000) }); }
   catch (cause) { throw new CalendarIntegrationError("provider_api_failed", `Graph unreachable: ${String(cause)}`); }
   if (res.ok) return (res.status === 204 ? undefined : await res.json().catch(() => ({}))) as T;
   const text = await res.text().catch(() => "");
@@ -43,6 +43,14 @@ export async function getMessage(token: string, id: string): Promise<OutlookMess
   const u = new URL(`${BASE}/me/messages/${encodeURIComponent(id)}`); u.searchParams.set("$select", "id,from,subject,receivedDateTime,bodyPreview,body");
   const message = await call<GraphMessage>(token, u.toString(), { headers: { Prefer: 'outlook.body-content-type="html"' } });
   return { ...summary(message), body: message.body?.content ?? "", bodyType: message.body?.contentType?.toLowerCase() === "html" ? "html" : "text" };
+}
+export async function hasIncomingSince(token: string, email: string, since: Date): Promise<boolean> {
+  const url = new URL(`${BASE}/me/messages`);
+  url.searchParams.set("$filter", `receivedDateTime ge ${since.toISOString()} and from/emailAddress/address eq '${email.replaceAll("'", "''")}'`);
+  url.searchParams.set("$select", "id"); url.searchParams.set("$top", "1");
+  const result = await call<{ value: { id: string }[] }>(token, url.toString());
+  if (!Array.isArray(result.value)) throw new CalendarIntegrationError("provider_api_failed");
+  return result.value.length > 0;
 }
 function recipients(values: string[]) { return values.map((address) => ({ emailAddress: { address } })); }
 export async function sendMessage(token: string, input: OutlookSendInput): Promise<void> {

@@ -1,0 +1,57 @@
+{
+  "domain": "7c7engineering-aeb",
+  "source": "Prospeo_Company_Contacts_Ready.xlsx — Advanced Engineering Belgium, Ghent 2027 (advanced-engineering-belgium-ghent-2027-05-26) — 7c7 Engineering (EventExhibitor c85fac38-625b-4852-a88b-e10ce2757168)",
+  "contacts": [
+    {
+      "slNo": 2,
+      "fullName": "Max Vandenbussche",
+      "company": "7c7 Engineering - Electronic Design",
+      "jobTitle": "Owner and R&D Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Belgium",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null,
+      "emailStatus": "Reveal email",
+      "mobileStatus": "Reveal mobile",
+      "city": "Kortrijk",
+      "companySize": 3,
+      "industry": "Information Services",
+      "seniority": "Founder/Owner"
+    },
+    {
+      "slNo": 3,
+      "fullName": "Olivier Bultynck",
+      "company": "7c7 Engineering - Electronic Design",
+      "jobTitle": "Senior R&D Engineer",
+      "email": null,
+      "mobile": null,
+      "country": "Belgium",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null,
+      "emailStatus": "Reveal email",
+      "mobileStatus": "Reveal mobile",
+      "city": "Bierbeek",
+      "companySize": 3,
+      "industry": "Information Services",
+      "seniority": "Senior"
+    },
+    {
+      "slNo": 4,
+      "fullName": "Ahmet Karabiber",
+      "company": "7c7 Engineering - Electronic Design",
+      "jobTitle": "Company Owner",
+      "email": null,
+      "mobile": null,
+      "country": "Turkey",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null,
+      "emailStatus": "No email",
+      "mobileStatus": "No mobile",
+      "city": "Ankara",
+      "companySize": 3,
+      "industry": "Information Services",
+      "seniority": "Founder/Owner"
+    }
+  ]
+}

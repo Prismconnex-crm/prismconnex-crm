@@ -44,6 +44,7 @@ export class OutlookIntegrationService {
     }
   }
   static listMessages(tenant: TenantContext, provider: CalendarProvider, params: { folder: "inbox" | "sent"; search?: string; nextLink?: string }) { return this.withToken(tenant, provider, t => MailApi.listMessages(t, params), "Mail.Read").then(x => x.result); }
+  static hasIncomingSince(tenant: TenantContext, provider: CalendarProvider, email: string, since: Date) { return this.withToken(tenant, provider, t => MailApi.hasIncomingSince(t, email, since), "Mail.Read").then(x => x.result); }
   static getMessage(tenant: TenantContext, provider: CalendarProvider, id: string) { return this.withToken(tenant, provider, t => MailApi.getMessage(t, id), "Mail.Read").then(x => x.result); }
   static sendMessage(tenant: TenantContext, provider: CalendarProvider, input: OutlookSendInput) { return this.withToken(tenant, provider, t => MailApi.sendMessage(t, input), "Mail.Send").then(x => x.result); }
   static replyToMessage(tenant: TenantContext, provider: CalendarProvider, id: string, input: OutlookReplyInput) { return this.withToken(tenant, provider, t => MailApi.replyToMessage(t, id, input), "Mail.Send").then(x => x.result); }

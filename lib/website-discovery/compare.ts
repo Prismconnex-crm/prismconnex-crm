@@ -5,7 +5,7 @@
  * it is missing.
  */
 import type { CompanyContact } from "@/lib/companies/company-contacts";
-import { fold, type FoundPerson } from "@/lib/contact-discovery/extract";
+import { fold, type FoundPerson } from "@/lib/website-discovery/extract";
 import { linkedInProfileKey } from "@/lib/prospeo/map";
 
 export type CrmStatus =

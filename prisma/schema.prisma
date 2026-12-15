@@ -154,6 +154,7 @@ model Workspace {
   leadNotes   LeadNote[]
   deals       Deal[]
   sequences   Sequence[]
+  sequenceSuppressions SequenceSuppression[]
   tasks       Task[]
   imports     ImportJob[]
   exports     ExportJob[]
@@ -471,6 +472,29 @@ model EventExhibitor {
   industrySource    String?
   industryCheckedAt DateTime?
 
+  /// Founding year as the company publishes it ("1998"), read from its own
+  /// site. Null means no clear answer — shown as "Not available" rather than a
+  /// guess, for the same reason `industry` is: someone picking who to meet
+  /// would act on it. Lives here, not on DiscoveryCompany, because the
+  /// discovery dataset is imported reference data and a value we derived
+  /// should not be mixed into it.
+  founded                String?
+  /// One of the buckets DiscoveryCompany.employeeRange uses ("1-10" …
+  /// "10001+"), so an exhibitor and a catalog company read on one scale.
+  employeeRange          String?
+  /// Exact headcount, only when a source states one number: the average
+  /// employees in the company's filed accounts (Companies House), a Wikidata
+  /// P1128 claim, or the company's own site. A bound ("over 50") is never
+  /// stored here; employeeRange carries it instead.
+  employeeCount          Int?
+  /// The sentences (or schema.org fields) that produced the two values above,
+  /// so any row can be audited without re-fetching the site.
+  firmographicsEvidence  String[] @default([])
+  /// The page the evidence came from, prefixed with how strong it was:
+  /// "jsonld:<url>" for schema.org markup, "text:<url>" for prose.
+  firmographicsSource    String?
+  firmographicsCheckedAt DateTime?
+
   // Personal contact — nullable, never inferred.
   firstName         String?
   lastName          String?
@@ -483,10 +507,86 @@ model EventExhibitor {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  /// Office addresses read from the company's own website (Other Location tab).
+  locations   ExhibitorLocation[]
+  locationJob ExhibitorLocationJob?
+
   @@unique([eventSlug, sourceDetailUrl])
   @@index([eventSlug])
   @@index([eventSlug, companyName])
   @@index([eventSlug, nameKey])
+}
+
+// One office of one exhibitor, as the company's own website publishes it
+// (contact page, locations page, footer). Filled only by
+// scripts/enrich-exhibitor-locations.mjs and only for the events listed in
+// LOCATION_ENRICHMENT_EVENTS (lib/exhibitors/locations.ts). A company can have
+// many offices, so each is its own row; (exhibitorId, dedupeKey) is unique so a
+// re-run updates an office instead of duplicating it. Nothing here is inferred:
+// a field the page did not print stays null, and coordinates are stored only
+// when the page itself published them (schema.org geo).
+model ExhibitorLocation {
+  id                 String         @id @default(cuid())
+  exhibitorId        String
+  exhibitor          EventExhibitor @relation(fields: [exhibitorId], references: [id], onDelete: Cascade)
+  eventSlug          String
+  /// DiscoveryCompany.id when the exhibitor matched one by domain; null otherwise.
+  companyId          String?
+  /// The label exactly as the site printed it ("US Headquarters"); null when unlabelled.
+  officeName         String?
+  /// HEADQUARTERS | REGIONAL_OFFICE | BRANCH_OFFICE | SALES_OFFICE | MANUFACTURING | OTHER | UNCLASSIFIED
+  officeType         String
+  region             String?
+  state              String?
+  city               String?
+  country            String?
+  streetAddress      String?
+  addressLine2       String?
+  postalCode         String?
+  latitude           Float?
+  longitude          Float?
+  /// "Official contact page", "Official website footer", …
+  sourceName         String
+  sourceUrl          String
+  officialWebsite    String?
+  fetchedAt          DateTime
+  /// VERIFIED | PARTIALLY_VERIFIED | NEEDS_REVIEW
+  verificationStatus String
+  /// 0–95, from explainable factors listed in `evidence`; never 100.
+  confidenceScore    Int
+  /// The address text as found, plus the confidence factors.
+  evidence           String[]       @default([])
+  /// Normalised postcode + street (or city + country) — duplicate guard.
+  dedupeKey          String
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@unique([exhibitorId, dedupeKey])
+  @@index([exhibitorId])
+  @@index([eventSlug])
+}
+
+// Location-import progress for one exhibitor: one row per attempted exhibitor,
+// so the run is resumable and the counts reconcile (every eligible exhibitor
+// is either PENDING or carries a final status).
+model ExhibitorLocationJob {
+  exhibitorId    String         @id
+  exhibitor      EventExhibitor @relation(fields: [exhibitorId], references: [id], onDelete: Cascade)
+  eventSlug      String
+  /// PENDING | VERIFIED | PARTIALLY_VERIFIED | NEEDS_REVIEW | NOT_FOUND | FAILED
+  status         String         @default("PENDING")
+  attempts       Int            @default(0)
+  lastError      String?
+  /// The official pages fetched on the last attempt.
+  pagesChecked   String[]       @default([])
+  contactPageUrl String?
+  locationsFound Int            @default(0)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([eventSlug, status])
 }
 
 // People imported from an external provider (Prospeo first) for one exhibitor,
@@ -727,12 +827,58 @@ model Sequence {
   workspaceId String
   name        String
   status      String   @default("draft")
+  config      Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   steps       SequenceStep[]
   enrollments SequenceEnrollment[]
+  recipients  SequenceRecipient[]
+}
+
+/// Durable email workflow; legacy enrollments remain unchanged.
+/// Migration 20261205120000_sequence_studio also creates the expression index
+/// "SequenceRecipient_sequence_email_key" UNIQUE ("sequenceId", lower("data"->>'email')),
+/// which Prisma cannot model. It enforces per-sequence email dedup: if a generated
+/// migration contains DROP INDEX "SequenceRecipient_sequence_email_key", delete that line.
+/// Relations use onUpdate: NoAction to match that migration's inline REFERENCES clauses.
+model SequenceRecipient {
+  id          String @id
+  sequenceId  String
+  workspaceId String
+  data        Json
+  status      String @default("active")
+  stepIndex   Int @default(0)
+  nextAt      DateTime
+  startedAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  note        String?
+  sequence    Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  attempts    SequenceAttempt[]
+  @@index([status, nextAt])
+  @@index([sequenceId])
+}
+
+model SequenceAttempt {
+  id          String @id
+  recipientId String
+  stepIndex   Int
+  status      String
+  tries       Int @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now())
+  note        String?
+  recipient   SequenceRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@unique([recipientId, stepIndex])
+}
+
+model SequenceSuppression {
+  workspaceId String
+  email       String
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  @@id([workspaceId, email])
 }
 
 model SequenceStep {

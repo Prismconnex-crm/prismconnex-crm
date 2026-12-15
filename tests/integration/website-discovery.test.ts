@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { emailMatchesName, emailType, extractPage, looksLikeName, plausiblePerson, titleNamesOtherOrganisation } from "@/lib/contact-discovery/extract";
-import { candidateLinks, discoverSite, pageKind, parseRobots, robotsAllows, type FetchResult, type PageFetcher } from "@/lib/contact-discovery/crawl";
-import { compareWithCrm } from "@/lib/contact-discovery/compare";
-import { importCompany, type DiscoveryStore } from "@/lib/contact-discovery/import";
+import { emailMatchesName, emailType, extractPage, looksLikeName, plausiblePerson, titleNamesOtherOrganisation } from "@/lib/website-discovery/extract";
+import { candidateLinks, discoverSite, pageKind, parseRobots, robotsAllows, type FetchResult, type PageFetcher } from "@/lib/website-discovery/crawl";
+import { compareWithCrm } from "@/lib/website-discovery/compare";
+import { importCompany, type DiscoveryStore } from "@/lib/website-discovery/import";
 import type { CompanyContact } from "@/lib/companies/company-contacts";
 
 const SRC = "https://www.acme.co.uk/team";

@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Building2,
   CalendarDays,
   ExternalLink,
   Globe,
@@ -12,9 +11,11 @@ import {
   Loader2,
   Mail,
   MapPin,
+  MapPinned,
   Phone,
   Sparkles,
   User,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CompanyContactView } from "@/lib/companies/company-contacts";
@@ -23,6 +24,15 @@ import { COMPANY_PEOPLE_PREVIEW, companyPeopleHref } from "@/lib/people/company-
 import type { ProtectedEmail } from "@/models/contact-reveal";
 import { CompanyPeopleTable } from "@/components/crm/company-people-table";
 import { ProspeoImportPanel } from "@/components/crm/prospeo-import-panel";
+import { ExhibitorOtherLocations } from "@/components/crm/exhibitor-other-locations";
+import {
+  brandFromDomain,
+  httpsUrl,
+  formatHeadcount,
+  prettyDomain,
+  readEvidence,
+  sourceLabel,
+} from "@/lib/exhibitors/profile-display";
 
 /**
  * Company profile for a BETT exhibitor.
@@ -80,6 +90,15 @@ type ExhibitorProfile = {
   industry: string | null;
   industryEvidence: string[];
   industrySource: string | null;
+  /** Read from the company's own website; preferred over the matched company row. */
+  founded: string | null;
+  employeeRange: string | null;
+  /** Exact headcount when a source stated one number; shown instead of the range. */
+  employeeCount?: number | null;
+  /** The sentences (or schema.org fields) behind the two values above. */
+  firmographicsEvidence: string[];
+  /** "jsonld:<url>" or "text:<url>" — how strong the evidence was, and from where. */
+  firmographicsSource: string | null;
 };
 
 type CompanyMatch = {
@@ -118,8 +137,13 @@ type ProfileResponse = {
   matchedBy: "domain" | "name" | null;
 };
 
-const TABS = ["Overview", "People", "Events", "Deals", "Activity"] as const;
+const TABS = ["Overview", "People", "Events", "Deals", "Activity", "Other Location"] as const;
 type Tab = (typeof TABS)[number];
+
+/** ?tab= value for a tab: "Other Location" → "other-location". */
+function tabParam(tab: Tab): string {
+  return tab.toLowerCase().replace(/\s+/g, "-");
+}
 
 const NOT_AVAILABLE = "Not available";
 /** descriptionSource value meaning the text is ours, not the company's. */
@@ -131,10 +155,6 @@ function orNotAvailable(value: string | null | undefined): string {
   return trimmed ? trimmed : NOT_AVAILABLE;
 }
 
-function prettyDomain(url: string | null): string | null {
-  if (!url) return null;
-  return url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "") || null;
-}
 
 function initials(name: string): string {
   return name
@@ -145,22 +165,85 @@ function initials(name: string): string {
     .join("");
 }
 
-function SummaryCard({ label, value }: { label: string; value: string }) {
+/**
+ * One compact stat in the header row. Auto-width rather than a grid column, so
+ * three short facts read as one group instead of three stretched panels.
+ * `title` carries provenance on hover where the value was derived rather than
+ * imported; `action` sits after the value (the Employee Range card's View People).
+ */
+function SummaryCard({
+  label,
+  value,
+  title,
+  action,
+}: {
+  label: string;
+  value: string;
+  title?: string;
+  action?: React.ReactNode;
+}) {
   const missing = value === NOT_AVAILABLE;
   return (
-    <div className="rounded-[10px] border border-slate-200 bg-white p-2.5 shadow-sm dark:border-[#22304A] dark:bg-[#111B2E]">
-      <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+    <div className="inline-flex max-w-full flex-col rounded-[10px] border border-slate-200 bg-white px-3.5 py-2 shadow-sm dark:border-[#22304A] dark:bg-[#111B2E]">
+      <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-200">
         {label}
       </p>
-      <p
-        className={cn(
-          "mt-1 truncate text-[12px] font-semibold",
-          missing ? "text-slate-400 dark:text-slate-500" : "text-slate-900 dark:text-white"
-        )}
-        title={value}
-      >
-        {value}
-      </p>
+      <div className="mt-0.5 flex min-h-7 items-center gap-2.5">
+        <p
+          className={cn(
+            "max-w-[22rem] truncate text-[16px] font-bold",
+            missing ? "text-slate-600 dark:text-slate-300" : "text-slate-950 dark:text-white"
+          )}
+          title={title ?? value}
+        >
+          {value}
+        </p>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Opens the People tab for this company. Same indigo/violet family as "View
+ * Other Exhibitors", dressed up: gradient fill, inner highlight, soft glow, a
+ * shimmer that sweeps across on hover. Every motion is dropped under
+ * prefers-reduced-motion. A native button, so Enter and Space work for free.
+ */
+function ViewPeopleButton({ companyName, onClick }: { companyName: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`View people at ${companyName}`}
+      className="group/vp relative inline-flex h-7 shrink-0 items-center gap-1 overflow-hidden rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-2.5 text-[11px] font-semibold text-white shadow-md shadow-indigo-500/30 ring-1 ring-inset ring-white/20 transition-[transform,box-shadow] duration-200 hover:-translate-y-px hover:shadow-lg hover:shadow-violet-500/40 active:translate-y-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 dark:from-indigo-500 dark:via-violet-500 dark:to-indigo-500 dark:shadow-indigo-400/25 dark:focus-visible:ring-offset-[#111B2E]"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 -left-full w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 ease-out group-hover/vp:translate-x-[350%] motion-reduce:hidden"
+      />
+      <Users aria-hidden="true" className="relative size-3.5" />
+      <span className="relative">View People</span>
+    </button>
+  );
+}
+
+/** Placeholder rows while the People list loads, sized like the real ones. */
+function PeopleSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading people" className="space-y-2">
+      {[0, 1, 2].map((row) => (
+        <div
+          key={row}
+          className="flex items-center gap-3 rounded-[10px] border border-slate-200 p-3 dark:border-[#22304A]"
+        >
+          <div className="size-9 animate-pulse rounded-full bg-slate-200 motion-reduce:animate-none dark:bg-[#22304A]" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-3 w-40 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-[#22304A]" />
+            <div className="h-2.5 w-28 animate-pulse rounded bg-slate-100 motion-reduce:animate-none dark:bg-[#1A2740]" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -257,6 +340,54 @@ function Field({ label, value, title }: { label: string; value: string; title?: 
   );
 }
 
+/**
+ * A Field whose value opens a site in a new tab.
+ *
+ * The value shows the brand ("bettshow"), not the host, because the row is
+ * naming a publication rather than quoting an address. Three things mark it as
+ * a link before the click: it carries the same external-link icon used in the
+ * header, it underlines on hover, and the tooltip spells out the full URL —
+ * so hovering answers both "is this clickable?" and "where does it go?".
+ * Falls back to a plain Field when there is no URL, rather than rendering a
+ * dead link.
+ */
+function LinkField({
+  label,
+  value,
+  href,
+  hint,
+}: {
+  label: string;
+  value: string;
+  href: string | null;
+  hint?: string;
+}) {
+  if (!href || value === NOT_AVAILABLE) {
+    return <Field label={label} value={value} />;
+  }
+
+  return (
+    <div>
+      <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        {label}
+      </p>
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={hint ?? `Open ${href} in a new tab`}
+        className="group mt-0.5 inline-flex max-w-full items-center gap-1 text-[12px] font-medium text-indigo-600 underline-offset-2 transition-colors hover:text-indigo-700 hover:underline focus-visible:underline focus-visible:outline-none dark:text-indigo-400 dark:hover:text-indigo-300"
+      >
+        <span className="truncate">{value}</span>
+        <ExternalLink
+          aria-hidden="true"
+          className="size-3 shrink-0 opacity-70 transition-opacity group-hover:opacity-100"
+        />
+      </a>
+    </div>
+  );
+}
+
 export function BettExhibitorProfile({
   exhibitorId,
   onBack,
@@ -269,12 +400,17 @@ export function BettExhibitorProfile({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [logoFailed, setLogoFailed] = useState(false);
+  /** True while an in-place refresh (after a Prospeo import) reloads the contacts. */
+  const [refreshing, setRefreshing] = useState(false);
   const router = useRouter();
+  const tabsPanelRef = useRef<HTMLDivElement>(null);
+  const peopleTabRef = useRef<HTMLButtonElement>(null);
 
   // `silent` refreshes the data in place (after a Prospeo import) instead of
   // swapping the page for the spinner, so the panel keeps its import summary.
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
+    else setRefreshing(true);
     setError(null);
     try {
       const response = await fetch(`/api/exhibitors/${encodeURIComponent(exhibitorId)}`);
@@ -285,12 +421,48 @@ export function BettExhibitorProfile({
       setData(null);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [exhibitorId]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // ?tab=people opens straight onto the People tab, so the URL the View People
+  // button writes survives a refresh or a shared link.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab")?.toLowerCase();
+    const match = TABS.find((tab) => tabParam(tab) === wanted);
+    if (match) setActiveTab(match);
+  }, [exhibitorId]);
+
+  /**
+   * Switches tab and mirrors it into ?tab= without a navigation: replaceState
+   * keeps source/exhibitorId intact and does not re-run the Companies section's
+   * URL reader (that listens for popstate only).
+   */
+  const selectTab = useCallback((tab: Tab) => {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === "Overview") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tabParam(tab));
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  /** View People: open the tab, bring the panel into view, hand focus to the tab. */
+  const openPeople = useCallback(() => {
+    selectTab("People");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // After the tab content renders, so the scroll lands on the final layout.
+    requestAnimationFrame(() => {
+      tabsPanelRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      peopleTabRef.current?.focus({ preventScroll: true });
+    });
+  }, [selectTab]);
 
   if (loading) {
     return (
@@ -338,6 +510,47 @@ export function BettExhibitorProfile({
   // The show's own country is the only location the directory publishes; the
   // matched company's headquarters is richer (city + country) when present.
   const hq = company?.headquarters?.trim() || exhibitor.country?.trim() || null;
+  // The directory page this record was imported from — what "Official website"
+  // links to. Falls back to the directory's own host when the row kept no URL.
+  const directoryUrl = exhibitor.directoryUrl ?? httpsUrl(directoryDomain);
+
+  // Founded and employee range, the company's own site first.
+  //
+  // Two sources can answer these: what the company publishes about itself
+  // (read by scripts/enrich-exhibitor-firmographics.mjs, evidence stored with
+  // the value) and what the discovery dataset holds. The company's own words
+  // win — it is first-party and auditable — and the hover says which was used,
+  // so a reader is never left guessing where a number came from.
+  const founded = exhibitor.founded?.trim()
+    ? { value: exhibitor.founded.trim(), own: true }
+    : company?.founded?.trim()
+      ? { value: company.founded.trim(), own: false }
+      : null;
+  // An exact headcount beats a bucket: "39 employees" rather than "21-50".
+  const employeeRange = exhibitor.employeeCount != null && exhibitor.employeeCount > 0
+    ? { value: formatHeadcount(exhibitor.employeeCount), own: true }
+    : exhibitor.employeeRange?.trim()
+    ? { value: exhibitor.employeeRange.trim(), own: true }
+    : company?.employeeRange?.trim()
+      ? { value: company.employeeRange.trim(), own: false }
+      : null;
+
+  /** On hover: who said it, and the words they said it in. */
+  function firmographicTitle(field: { own: boolean } | null, kind: "founded" | "employees") {
+    if (!field) return undefined;
+    if (!field.own) {
+      return company
+        ? `From the matched company record "${company.name}" in the discovery dataset.`
+        : undefined;
+    }
+
+    // Each evidence line carries its own origin, because the two fields can
+    // come from different sources — a site that states its founding year and a
+    // Wikidata claim for the headcount it never published.
+    const { said, origin } = readEvidence(exhibitor.firmographicsEvidence, kind);
+    const where = sourceLabel(origin ?? exhibitor.firmographicsSource);
+    return said ? `Published by ${where} — "${said}"` : `Published by ${where}.`;
+  }
 
   return (
     <div className="flex flex-1 flex-col space-y-2.5 overflow-y-auto pb-4 pr-1">
@@ -436,10 +649,19 @@ export function BettExhibitorProfile({
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
-        <SummaryCard label="Founded" value={orNotAvailable(company?.founded)} />
-        <SummaryCard label="Employee Range" value={orNotAvailable(company?.employeeRange)} />
-        <SummaryCard label="HQ" value={orNotAvailable(hq)} />
+      <div className="flex flex-wrap items-stretch justify-start gap-2.5">
+        <SummaryCard
+          label="Founded"
+          value={orNotAvailable(founded?.value)}
+          title={firmographicTitle(founded, "founded")}
+        />
+        <SummaryCard
+          label="Employee Range"
+          value={orNotAvailable(employeeRange?.value)}
+          title={firmographicTitle(employeeRange, "employees")}
+          action={<ViewPeopleButton companyName={exhibitor.name} onClick={openPeople} />}
+        />
+        <SummaryCard label="Head Quarter" value={orNotAvailable(hq)} />
       </div>
 
       {/* Trade show presence — above the tab bar rather than inside Overview,
@@ -465,20 +687,31 @@ export function BettExhibitorProfile({
       </div>
 
       {/* Tabs */}
-      <div className="rounded-[10px] border border-slate-200 bg-white shadow-sm dark:border-[#22304A] dark:bg-[#111B2E]">
-        <div className="flex gap-1 overflow-x-auto border-b border-slate-200 px-2 dark:border-[#22304A]">
+      <div
+        ref={tabsPanelRef}
+        className="scroll-mt-4 rounded-[10px] border border-slate-200 bg-white shadow-sm dark:border-[#22304A] dark:bg-[#111B2E]"
+      >
+        <div
+          role="tablist"
+          aria-label={`${exhibitor.name} profile sections`}
+          className="flex gap-1 overflow-x-auto border-b border-slate-200 px-2 dark:border-[#22304A]"
+        >
           {TABS.map((tab) => (
             <button
               key={tab}
+              ref={tab === "People" ? peopleTabRef : undefined}
               type="button"
-              onClick={() => setActiveTab(tab)}
+              role="tab"
+              aria-selected={activeTab === tab}
+              onClick={() => selectTab(tab)}
               className={cn(
-                "whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold transition-colors",
+                "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold transition-colors",
                 activeTab === tab
                   ? "border-b-2 border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-300"
                   : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
               )}
             >
+              {tab === "Other Location" ? <MapPinned className="size-3.5" aria-hidden="true" /> : null}
               {tab}
             </button>
           ))}
@@ -520,17 +753,12 @@ export function BettExhibitorProfile({
                         <p className="mt-1.5 whitespace-pre-line text-[12px] leading-6 text-slate-700 dark:text-slate-300">
                           {exhibitor.description.trim()}
                         </p>
-                        {/* Where the words came from. "Source: <domain>" used
-                            to show for every row, which would have credited
-                            the company for text it never wrote once we began
-                            filling gaps ourselves. Authored rows say so. */}
+                        {/* No "Source: <domain>" line under the text (removed on
+                            request). Rows Prismconnex wrote itself still say so,
+                            so the company is never credited with our wording. */}
                         {exhibitor.descriptionSource === AUTHORED ? (
                           <p className="mt-2 text-[10px] italic text-amber-600 dark:text-amber-500/90">
                             Written by Prismconnex from public information — not the company&rsquo;s own wording.
-                          </p>
-                        ) : exhibitor.descriptionSource ?? domain ? (
-                          <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">
-                            Source: {exhibitor.descriptionSource ?? domain}
                           </p>
                         ) : null}
                       </>
@@ -553,8 +781,19 @@ export function BettExhibitorProfile({
                   <Field label="Country" value={orNotAvailable(exhibitor.country)} />
                   {/* The source directory, not the exhibitor's own domain —
                       this row describes the BETT record. The company's real
-                      website stays a live link in the header. */}
-                  <Field label="Official website" value={orNotAvailable(directoryDomain)} />
+                      website stays a live link in the header. Clickable, and
+                      shown as the brand rather than the host: the extension
+                      tells a reader nothing the link does not. */}
+                  <LinkField
+                    label="Official website"
+                    value={orNotAvailable(brandFromDomain(directoryDomain))}
+                    href={directoryUrl}
+                    hint={
+                      directoryUrl
+                        ? `Open the ${directoryDomain} exhibitor directory in a new tab`
+                        : undefined
+                    }
+                  />
                   <div className="flex justify-start md:justify-end">
                     <button
                       type="button"
@@ -571,12 +810,25 @@ export function BettExhibitorProfile({
                 <p className="mb-3 text-[12px] font-semibold text-slate-900 dark:text-white">
                   Firmographics
                 </p>
-                {company ? (
+                {/* Shown whenever any of these fields has an answer. Founded
+                    and employee range now come from the company's own site
+                    first, so a row with no match in the discovery dataset can
+                    still have real firmographics — the old `company ?` gate
+                    would have hidden them. */}
+                {company || founded || employeeRange || exhibitor.industry ? (
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-5">
-                    <Field label="Founded" value={orNotAvailable(company.founded)} />
-                    <Field label="Employee range" value={orNotAvailable(company.employeeRange)} />
-                    <Field label="Headquarters" value={orNotAvailable(company.headquarters)} />
-                    <Field label="Region" value={orNotAvailable(company.region)} />
+                    <Field
+                      label="Founded"
+                      value={orNotAvailable(founded?.value)}
+                      title={firmographicTitle(founded, "founded")}
+                    />
+                    <Field
+                      label="Employee range"
+                      value={orNotAvailable(employeeRange?.value)}
+                      title={firmographicTitle(employeeRange, "employees")}
+                    />
+                    <Field label="Headquarters" value={orNotAvailable(company?.headquarters)} />
+                    <Field label="Region" value={orNotAvailable(company?.region)} />
                     {/* Fifth column, to match the Exhibitor record row above.
                         The sector comes from the exhibitor's own website, not
                         from company.category — every one of these rows was
@@ -608,7 +860,8 @@ export function BettExhibitorProfile({
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    No matching company record, so firmographics are {NOT_AVAILABLE.toLowerCase()}.
+                    Neither this company&rsquo;s own site nor the discovery dataset published
+                    firmographics for it, so they are {NOT_AVAILABLE.toLowerCase()}.
                   </p>
                 )}
               </Panel>
@@ -620,7 +873,9 @@ export function BettExhibitorProfile({
           ) : null}
 
           {activeTab === "People" ? (
-            data.contacts && data.contacts.length > 0 ? (
+            refreshing ? (
+              <PeopleSkeleton />
+            ) : data.contacts && data.contacts.length > 0 ? (
               <CompanyPeopleTable
                 contacts={data.contacts}
                 alwaysShowIcons={data.contactIconsAlways}
@@ -684,7 +939,7 @@ export function BettExhibitorProfile({
               </Panel>
             ) : (
               <EmptyState
-                title="No named contact"
+                title="No people on record yet"
                 hint="The show directory published no contact for this exhibitor."
               />
             )
@@ -727,16 +982,11 @@ export function BettExhibitorProfile({
               hint="Emails, calls and meetings logged for this company will appear here."
             />
           ) : null}
-        </div>
-      </div>
 
-      {/* Matched company footnote — states plainly whether firmographics came
-          from a real match, so an empty Founded card is never ambiguous. */}
-      <div className="flex items-center gap-2 px-1 text-[10px] text-slate-500 dark:text-slate-400">
-        <Building2 className="size-3" />
-        {company
-          ? `Firmographics from the matched company record "${company.name}" (matched by ${data.matchedBy}).`
-          : "No matching company record in the discovery dataset."}
+          {activeTab === "Other Location" ? (
+            <ExhibitorOtherLocations exhibitorId={exhibitor.id} companyName={exhibitor.name} />
+          ) : null}
+        </div>
       </div>
     </div>
   );

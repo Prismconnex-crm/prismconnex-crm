@@ -82,6 +82,14 @@ export async function listMessages(token: string, input: GmailListInput): Promis
     }
     return { messages, nextPageToken: page.nextPageToken || null };
 }
+/** Conservative stop-on-response check; archived incoming mail counts too. */
+export async function hasIncomingSince(token: string, email: string, since: Date): Promise<boolean> {
+    z.string().email().regex(/^[^\s"\\]+$/).parse(email);
+    const query = new URLSearchParams({ maxResults: "1", q: `from:${email} after:${Math.floor(since.getTime() / 1000)} -in:sent`, includeSpamTrash: "true" });
+    const page = await request<{ messages?: { id: string }[]; resultSizeEstimate?: number }>(token, `/messages?${query}`);
+    if (!Array.isArray(page.messages) && page.resultSizeEstimate !== 0) throw new CalendarIntegrationError("provider_api_failed");
+    return Boolean(page.messages?.length);
+}
 function cleanHeader(value: string) {
     if (/[\r\n\x00]/.test(value) || value.length > 998) throw new CalendarIntegrationError("invalid_request");
     return value;

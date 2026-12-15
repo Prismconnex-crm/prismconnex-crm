@@ -105,6 +105,9 @@ export class GmailIntegrationService {
     static listMessages(tenant: TenantContext, params: GmailListInput) {
         return this.withToken(tenant, token => MailApi.listMessages(token, params), [GMAIL_READ_SCOPE]);
     }
+    static hasIncomingSince(tenant: TenantContext, email: string, since: Date) {
+        return this.withToken(tenant, token => MailApi.hasIncomingSince(token, email, since), [GMAIL_READ_SCOPE]);
+    }
     static getMessage(tenant: TenantContext, id: string) {
         return this.withToken(tenant, token => MailApi.getMessage(token, id), [GMAIL_READ_SCOPE]);
     }

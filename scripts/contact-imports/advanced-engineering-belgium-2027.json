@@ -1,0 +1,18 @@
+{
+  "event": "Advanced Engineering Belgium, Ghent 2027 (advanced-engineering-belgium-ghent-2027-05-26)",
+  "workbook": "Prospeo_Company_Contacts_Ready.xlsx",
+  "companies": [
+    { "sheetName": "4C Creative CadCam Consultants", "key": "4cccc-aeb", "exhibitorId": "21bdd992-17ab-4911-a88d-ee8bac2c9d7d", "crmName": "4C Creative CadCam Consultants" },
+    { "sheetName": "7c7 Engineering - Electronic Design", "key": "7c7engineering-aeb", "exhibitorId": "c85fac38-625b-4852-a88b-e10ce2757168", "crmName": "7c7 Engineering" },
+    { "sheetName": "Alcom electronics Belgium", "key": "alcom-electronics-aeb", "exhibitorId": "4b481138-444e-4f9e-b02e-b0acd18353ae", "crmName": "Alcom Electronics BE" },
+    { "sheetName": "Brabant Engineering - Neitraco Groep", "key": "brabant-engineering-aeb", "exhibitorId": "df8ba235-b917-4736-92e2-39b9e7b0d960", "crmName": "Brabant Engineering" },
+    { "sheetName": "Comdes Componenten BV", "key": "comdes-aeb", "exhibitorId": "6fd142f0-146d-46cb-952c-cd3d58be1755", "crmName": "Comdes Componenten BV" },
+    { "sheetName": "Demcon", "key": "demcon-aeb", "exhibitorId": "28b4bb13-d036-464e-b5ca-7286b7bebc91", "crmName": "Demcon" },
+    { "sheetName": "EBV Elektronik", "key": "ebv-elektronik-aeb", "exhibitorId": "512a6ab8-5dce-41d5-82b7-4d19b8673640", "crmName": "EBV ELEKTRONIK" },
+    { "sheetName": "Eurocircuits", "key": "eurocircuits-aeb", "exhibitorId": "9b72b593-7749-4f30-9f1d-6ee5da4344d1", "crmName": "Eurocircuits" },
+    { "sheetName": "Group SSL Europe", "key": "group-ssl-europe-aeb", "exhibitorId": "8762c071-6d7d-4125-ac47-23ff20934119", "crmName": "Group SSL Europe" },
+    { "sheetName": "Innomatix", "key": "innomatix-aeb", "exhibitorId": "496150c4-fd97-4144-9583-6524d92d0836", "crmName": "Innomatix" },
+    { "sheetName": "Invisto", "key": "invisto-aeb", "exhibitorId": "228137bd-9372-49c4-bf99-123dcd6fd338", "crmName": "Invisto" },
+    { "sheetName": "Isatronick Bv", "key": "isatronick-aeb", "exhibitorId": "a8ca2bc4-3975-400a-8dfb-32b758974329", "crmName": "Isatronick" }
+  ]
+}

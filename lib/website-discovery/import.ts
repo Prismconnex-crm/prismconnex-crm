@@ -1,5 +1,5 @@
 /**
- * Import of free contact-discovery results (scripts/contact-discovery) into
+ * Import of free website-discovery results (scripts/website-discovery) into
  * the CRM. The database is injected so the rules are tested offline.
  *
  * - People go to ExhibitorContact with source "website", the page they were
@@ -15,7 +15,7 @@
  *   is ever overwritten or blanked.
  */
 import type { CompanyContact } from "@/lib/companies/company-contacts";
-import { fold, type FoundEmail, type FoundPerson } from "@/lib/contact-discovery/extract";
+import { fold, type FoundEmail, type FoundPerson } from "@/lib/website-discovery/extract";
 import { linkedInProfileKey } from "@/lib/prospeo/map";
 
 export const WEBSITE_SOURCE = "website";

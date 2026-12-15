@@ -1,526 +1,277 @@
 /**
- * Contact extraction from a company's own public web pages. Pure: HTML in,
- * people / emails / phones out, so tests/integration/contact-discovery.test.ts
- * runs on fixtures.
+ * Pure extraction rules for free contact discovery: which emails a page
+ * publishes, whether an address is a shared inbox, and which named person an
+ * address is printed next to. No network, no database — unit-tested directly.
  *
- * Rules that matter:
- * - Emails are only ever READ from the page (mailto links, visible text,
- *   schema.org data, and the "name [at] domain [dot] com" form a site writes
- *   for humans). Nothing is guessed or built from a name. Addresses hidden by
- *   an email-protection script (Cloudflare's data-cfemail) are deliberately
- *   left alone and only counted.
- * - Only addresses on the company's own domain are kept, which keeps another
- *   company's (or a web agency's) contacts out.
- * - A personal email is tied to a name only when the name sits next to it on
- *   the page AND agrees with the address (jane.doe@ / jdoe@ / jane@ for Jane
- *   Doe). Otherwise it is reported as an unattributed personal email — never
- *   given an invented name.
- * - Role mailboxes (info@, sales@, …) are company emails, not people.
+ * The one rule that matters most: an email is only ever taken verbatim from a
+ * page. A name is attached to it only when the address itself carries that
+ * name (first.last@, flast@, lastf@, first@ …) AND the name is printed in the
+ * same block as the address. Nothing here constructs or guesses an address.
  */
 
-export type EmailType = "personal" | "generic";
+export type HarvestedEmail = {
+  email: string;
+  /** On the company's own domain (site root, or a domain the directory gives for it). */
+  ownDomain: boolean;
+  kind: "personal" | "shared";
+  /** Text around the address on the page — the evidence shown in reports. */
+  context: string | null;
+  fullName: string | null;
+  jobTitle: string | null;
+  phone: string | null;
+};
 
-export type FoundEmail = { email: string; type: EmailType; sourceUrl: string };
-export type FoundPhone = { phone: string; sourceUrl: string };
-
-export type FoundPerson = {
+export type JsonLdPerson = {
   fullName: string;
   jobTitle: string | null;
   email: string | null;
-  linkedInUrl: string | null;
-  sourceUrl: string;
-  /** How the person was found: structured data, an email with a matching name, or a team-page card. */
-  evidence: "schema" | "email+name" | "team-card";
+  linkedin: string | null;
+  /** Organisation named in worksFor/affiliation, if any. */
+  organisation: string | null;
 };
 
-export type PageExtraction = {
-  people: FoundPerson[];
-  genericEmails: FoundEmail[];
-  /** Personal-looking addresses with no name that agrees with them nearby. */
-  unattributedEmails: FoundEmail[];
-  phones: FoundPhone[];
-  /** Addresses hidden by an email-protection script; not decoded. */
-  protectedEmails: number;
-  /** Addresses on other domains (agencies, personal webmail); ignored. */
-  offDomainEmails: number;
-};
+export type LinkedInLink = { url: string; nearbyName: string | null; context: string };
 
-// ---------------------------------------------------------------------------
-// HTML → text with markers
+const SHARED_EXACT =
+  /^(info|hello|hi|hey|contact|contacts|sales|support|help|admin|office|enquir\w*|inquir\w*|marketing|press|media|pr|privacy|dpo|gdpr|data|dataprotection|legal|hr|jobs|careers|recruit\w*|talent|billing|accounts?|finance|invoices?|team|service|customer\w*|cs|orders?|webmaster|noreply|no-reply|donotreply|feedback|partners?|partnerships?|reseller|education|edu|schools?|events?|general|mail|post|abuse|security|technical|tech|ask|uk|eu|emea|us|global|international|export|kontakt|bonjour|contato|business|bd|news|newsletter|social|community|compliance|ethics|investors?|ir|communications?|comms|reception|booking|bookings|training|academy|learning|shop|store|it|operations|ops|procurement|purchasing|quality|returns?|warranty|repairs?|rma|helpdesk|desk|editor|editorial|content|demo|trials?|renewals?|logistics|accessibility|dmca|notices?|shipping|credit|ticket|tickets|grievance\w*|ventes|vente|verkoop|vertrieb|anfrage|commercial|direction|secretariat|administration|enquiry|query|queries|request|requests|service-?desk|careers|vacatures|hrm|tender|tenders|rfq|quotes?|quotation|export|import|marine|projects?|engineering|exhibitions?|expo|dubai|uae|ksa|abudhabi|middleeast|me|india|asia|africa|europe|americas?|cn|jp|de|fr|nl|be|es|it)([._+-].*|\d*)$/i;
+const SHARED_PREFIX =
+  /^(info|hello|contact|sales|support|admin|office|enquir|inquir|marketing|press|media|privacy|legal|careers|recruit|billing|accounts|finance|service|customer|orders|webmaster|noreply|feedback|partner|reseller|education|schools|events|general|security|technical|kontakt|business|news|community|compliance|communication|reception|booking|training|academy|learning|operations|procurement|purchasing|quality|returns|warranty|repairs|helpdesk|editorial|content|teachers|parents|students|membership|supporter|donation|fundrais|safeguarding|complaint|webinar|demo|licen|renewal|logistics|accessibility|dataprotection|gdpr|team|help|global|international|export|social|grievance|shipping|notices|ticket|credit|tender|quotation|projects|engineering|exhibition)/;
+const JUNK_EMAIL =
+  /\.(png|jpe?g|gif|svg|webp|css|js|pdf)$|example\.|sentry|wixpress|domain\.(com|tld)|yourname|youremail|your\.?email|email\.com|^name@|^user@|firstname|lastname|john\.?doe|jane\.?doe|@2x|u00|^test@|xxx|@sentry|@mysite|@company\.com|@yourcompany/i;
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
-
-export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (whole, code: string) => {
-    const lower = code.toLowerCase();
-    if (lower.startsWith("#x")) return String.fromCodePoint(parseInt(lower.slice(2), 16));
-    if (lower.startsWith("#")) return String.fromCodePoint(parseInt(lower.slice(1), 10));
-    return ENTITIES[lower] ?? whole;
-  });
+/** Root domain (handles co.uk-style suffixes). */
+export function rootOf(host: string): string {
+  const parts = host.toLowerCase().replace(/^www\./, "").split(".");
+  const sld2 =
+    parts.length > 2 &&
+    /^(co|com|org|ac|gov|net|ne|or|edu)$/.test(parts[parts.length - 2]) &&
+    parts[parts.length - 1].length === 2;
+  return parts.slice(sld2 ? -3 : -2).join(".");
 }
 
-const attr = (tag: string, name: string) =>
-  tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"))?.slice(1).find((v) => v !== undefined) ?? null;
-
-/**
- * Visible text, one block element per line. Links that matter become inline
- * markers so their target stays next to the text around them:
- * ⟦MAIL:addr⟧, ⟦LI:url⟧ (LinkedIn profile), ⟦TEL:number⟧.
- */
-export function htmlToLines(html: string): string[] {
-  let body = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<head\b[\s\S]*?<\/head>/i, " ");
-  body = body.replace(/<a\b([^>]*)>/gi, (tag) => {
-    const href = decodeEntities(attr(tag, "href") ?? "").trim();
-    if (/^mailto:/i.test(href)) {
-      const address = decodeURIComponent(href.slice(7).split("?")[0]).trim();
-      return ` ⟦MAIL:${address}⟧ `;
-    }
-    if (/linkedin\.com\/in\//i.test(href)) return ` ⟦LI:${href}⟧ `;
-    if (/^tel:/i.test(href)) return ` ⟦TEL:${href.slice(4).trim()}⟧ `;
-    return " ";
-  });
-  body = body
-    .replace(/<(br|hr)\b[^>]*>/gi, "\n")
-    .replace(/<\/?(p|div|li|ul|ol|h[1-6]|tr|td|th|section|article|header|footer|figure|figcaption|dt|dd|address|blockquote|span class="[^"]*(?:name|title|role|position)[^"]*")\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ");
-  return decodeEntities(body)
-    .split(/\n/)
-    .map((line) => line.replace(/[ \t ​]+/g, " ").trim())
-    .filter(Boolean);
+export function isSharedInbox(local: string): boolean {
+  const l = local.toLowerCase();
+  if (SHARED_EXACT.test(l)) return true;
+  const word = l.match(/^[a-z]+/)?.[0] ?? "";
+  return word.length >= 4 && SHARED_PREFIX.test(word);
 }
 
-// ---------------------------------------------------------------------------
-// Emails
+export const fold = (s: string) =>
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-/** "jane [at] acme [dot] com" — written for humans on the page, not a guess. */
-const OBFUSCATED = /([A-Za-z0-9._%+-]+)\s*[[({]\s*at\s*[\])}]\s*([A-Za-z0-9-]+(?:\s*(?:[[({]\s*dot\s*[\])}]|\.)\s*[A-Za-z0-9-]+)+)/gi;
-const NOT_AN_EMAIL_TLD = /\.(png|jpe?g|gif|svg|webp|avif|css|js|ico|woff2?)$/i;
-
-const ROLE_MAILBOXES = new Set(
-  (
-    "info information sales contact contacts contactus hello hi hey admin administrator support help helpdesk office enquiries enquiry " +
-    "inquiries inquiry marketing press media pr hr careers career jobs job recruitment recruiting talent accounts accounting billing " +
-    "finance invoices invoice orders order service services customerservice customercare care team noreply no-reply donotreply " +
-    "webmaster web privacy gdpr dpo dataprotection legal compliance events event partners partner partnerships education schools school " +
-    "bookings booking reception mail general customer customers newsletter feedback tech it security abuse postmaster studio shop " +
-    "store uk us eu europe international export global hq headoffice main team-uk welcome learning training demo demos trial trials " +
-    "quote quotes quotation tenders tender procurement purchasing returns warranty repairs operations ops logistics shipping " +
-    "commercial business bd hallo kontakt verkauf vertrieb buero bureau ventas comercial vendite contatti"
-  ).split(" ")
-);
-
-export function emailType(email: string): EmailType {
-  const local = email.split("@")[0].toLowerCase();
-  if (ROLE_MAILBOXES.has(local)) return "generic";
-  const tokens = local.split(/[._+-]/).filter(Boolean);
-  if (tokens.length && ROLE_MAILBOXES.has(tokens[0])) return "generic";
-  // table.europe@, sales.uk@ — a product or region mailbox, not a person.
-  if (tokens.length > 1 && tokens.some((token) => ROLE_MAILBOXES.has(token))) return "generic";
-  return "personal";
+function decodeCloudflare(hex: string): string {
+  const key = parseInt(hex.slice(0, 2), 16);
+  let out = "";
+  for (let i = 2; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
+  return out;
 }
 
-/** The email's domain is the company's domain or one of its subdomains. */
-export function emailOnDomain(email: string, domains: string[]): boolean {
-  const host = email.split("@")[1]?.toLowerCase() ?? "";
-  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+/** Undo common obfuscation (Cloudflare email protection, [at]/[dot], entities). */
+export function normaliseHtml(html: string): string {
+  return html
+    .replace(/<a[^>]*data-cfemail="([0-9a-f]+)"[^>]*>[\s\S]*?<\/a>/gi, (_, h) => ` ${decodeCloudflare(h)} `)
+    .replace(/data-cfemail="([0-9a-f]+)"/gi, (_, h) => `> ${decodeCloudflare(h)} <`)
+    .replace(/\[email(&#160;|&nbsp;|\s)protected\]/gi, " ")
+    .replace(/&#64;|&#x40;|\s?\[at\]\s?|\s?\(at\)\s?/gi, "@")
+    .replace(/&#46;|\s?\[dot\]\s?|\s?\(dot\)\s?/gi, ".");
 }
 
-function emailsInLine(line: string): string[] {
-  const found = new Set<string>();
-  for (const match of Array.from(line.matchAll(/⟦MAIL:([^⟧]+)⟧/g))) found.add(match[1]);
-  const plain = line.replace(/⟦[A-Z]+:[^⟧]*⟧/g, " ");
-  for (const match of Array.from(plain.matchAll(EMAIL))) found.add(match[0]);
-  for (const match of Array.from(plain.matchAll(OBFUSCATED))) {
-    found.add(`${match[1]}@${match[2].replace(/\s*(?:[[({]\s*dot\s*[\])}]|\.)\s*/gi, ".")}`);
-  }
-  return Array.from(found)
-    .map((email) => email.trim().replace(/^[.]+|[.]+$/g, "").toLowerCase())
-    .filter((email) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email) && !NOT_AN_EMAIL_TLD.test(email));
-}
-
-// ---------------------------------------------------------------------------
-// Names and titles
-
-const TITLE_WORDS =
-  /\b(ceo|cto|cfo|coo|cmo|cio|cso|cro|chief|founder|co-founder|cofounder|owner|director|manager|head|lead|leader|officer|president|vp|chair(?:man|woman|person)?|partner|principal|executive|coordinator|co-ordinator|consultant|specialist|engineer|developer|designer|administrator|advisor|adviser|associate|representative|account|sales|marketing|business development|operations|managing|teacher|trainer|evangelist|strategist|analyst|architect|technician|assistant|customer success|onboarding|geschäftsführer|geschaftsfuhrer|leiter|leiterin|inhaber|gérant|directeur|directrice|responsable|direttore|director general|gerente)s?\b/i;
-
-const NOT_NAME_WORDS = new Set(
-  (
-    "contact us our team about read more get in touch united kingdom states america privacy policy cookie cookies home news " +
-    "services service solutions solution support head office sales marketing meet the company group limited ltd plc inc gmbh llc " +
-    "terms conditions copyright all rights reserved follow find learn view see why how what who where when book demo request free " +
-    "trial sign log login register account shop cart search menu close open careers jobs blog events event education schools school " +
-    "london england scotland wales ireland europe customer customers partner partners product products platform software hardware " +
-    "phone email tel fax mobile address street road lane avenue park house building floor suite unit the and for with of to by " +
-    "director manager executive officer chief founder president leadership board management technology technologies digital " +
-    "learning classroom teacher teachers student students primary secondary university college academy trust case study studies " +
-    "center centre knowledge architecture strategy planning pricing overview faq faqs browse amazon " +
-    "end user computing builder contract tools cloud data analytics reports report insights portal suite app apps hub studio lab labs " +
-    "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december"
-  ).split(" ")
-);
-
-const NAME_PARTICLES = new Set(["van", "von", "de", "der", "den", "da", "di", "la", "le", "du", "del", "dos", "bin", "al"]);
-const NAME_TOKEN = /^[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+(?:['’-]?[A-ZÀ-ÖØ-Þ]?[a-zà-öø-ÿ]+)*$|^[A-ZÀ-ÖØ-Þ]['’][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+$|^[A-ZÀ-ÖØ-Þ]\.$/;
-
-export const fold = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, " ")
+/** Visible text with block boundaries kept as " | ". */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>|<!--[\s\S]*?-->/gi, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h\d|\/td|\/tr|\/dd|\/dt|\/section|\/article)[^>]*>/gi, " | ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&rsquo;|&#8217;|&apos;/g, "'")
+    .replace(/&#8211;|&ndash;|&#8212;|&mdash;/g, "-")
+    .replace(/&quot;/g, '"')
+    .replace(/&[a-z]+;/gi, " ")
     .replace(/\s+/g, " ")
-    .trim();
-
-/** "Jane Doe", "Jean-Luc de la Cruz" — two to four name words, no title or site words. */
-export function looksLikeName(text: string): boolean {
-  const words = text.replace(/[,;]+$/, "").trim().split(/\s+/);
-  if (words.length < 2 || words.length > 5 || text.length > 50) return false;
-  let real = 0;
-  for (const word of words) {
-    if (NAME_PARTICLES.has(word)) continue;
-    if (!NAME_TOKEN.test(word)) return false;
-    if (NOT_NAME_WORDS.has(fold(word))) return false;
-    real += 1;
-  }
-  return real >= 2 && !TITLE_WORDS.test(text);
+    .replace(/(\s\|\s)+/g, " | ");
 }
 
+const PARTICLE = /^(de|van|von|der|den|da|di|du|le|la|ter|ten|bin|al|el|del|dos|das|mc|mac)$/i;
+const NOT_A_NAME =
+  /^(CEO|CTO|CFO|COO|CMO|Founder|Co-?founder|Owner|President|Chair\w*|Director|Head|Manager|Lead|Officer|Executive|Specialist|Co-?ordinator|Consultant|Representative|Advisor|Adviser|Engineer|Partner|Principal|VP|Account|Accounts|Sales|Marketing|Business|Development|Teamleader|Team|Leader|Administrator|Developer|Designer|Product|Support|Secretary|Trustee|Associate|Analyst|Commerce|E-Commerce|Customer|Service|Services|Senior|Junior|Regional|Global|International|National|Country|Area|Key|Technical|General|Operations|Education|Learning|Contact|Contacts|Email|E-mail|Phone|Tel|Mobile|Office|Offices|The|Our|Worldwide|Europe|EMEA|UK|USA|America|Asia|Africa|Middle|East|Germany|France|Benelux|Ireland|Netherlands|Belgium|Dubai|Abu|Dhabi|UAE|Saudi|Arabia|Court|Road|Street|Avenue|Building|Floor|Suite|Tower|Ltd|Limited|Inc|LLC|FZE|FZCO|FZ|Group|Media|Press|Partnerships?|Hello|Get|For|And|Or|Of|In|At|To|Us|We|Call|Write|Send|Visit|Click|Here|Read|More|Learn|Home|About|News|Privacy|Policy|Terms|Cookies?|Copyright|Rights|Reserved|Department|Division|Unit|Region|Manager’s|Questions|Enquiries|Inquiries|Information|Info|Address|Headquarters|HQ|Branch|Main|Fax|Website|Web|Follow|Join|Meet|Data|Protection|Controller|Processor|Legal|Notice|Imprint|Impressum|Registered|Company|Number|VAT)$/i;
+
+const PHONE_RE = /(?:\+|00)?\d[\d\s().\/-]{7,18}\d/g;
+export const TITLE_RE =
+  /\b(CEO|CTO|CFO|COO|CMO|CRO|CPO|Founder|Co-?founder|Owner|President|Chair(man|woman|person)?|Director|Head|Manager|Lead|Officer|Executive|Specialist|Coordinator|Co-?ordinator|Consultant|Representative|Advisor|Adviser|Engineer|Partner|Principal|VP|Vice[- ]President|Account|Sales|Marketing|Business Development|Teamleader|Team Leader|Administrator|Developer|Designer|Product|Support|Secretary|Trustee|Associate|Analyst|Ambassador|Gérant|Directeur|Directrice|Responsable|Geschäftsführer|Leiter|Leiterin|Managing|General Manager|Supervisor|Controller)\b/i;
+
+const isCapToken = (w: string) => /^[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+$/.test(w) && !NOT_A_NAME.test(w);
+
 /**
- * A job title: short (≤ 8 words), starts with a capital or digit-free acronym,
- * not a sentence. Marketing copy such as "all your leads" or "Turn website
- * visitors into leads 24/7…" also contains title words, hence the shape checks.
+ * Whether the address is consistent with the name: first.last, f.last, flast,
+ * lastf, last.f, first, firstl, first_last … This checks an address that was
+ * found against a name that was found — it never produces an address.
  */
-export function looksLikeTitle(text: string): boolean {
-  const trimmed = text.trim();
-  return (
-    trimmed.length <= 80 &&
-    trimmed.split(/\s+/).length <= 8 &&
-    !/^[a-zà-öø-ÿ]/.test(trimmed) &&
-    !/\.$/.test(trimmed.replace(/\b(?:[A-Z]|Ltd|Inc|Co|Jr|Sr)\.$/, "")) &&
-    TITLE_WORDS.test(trimmed) &&
-    !/[@⟦]/.test(trimmed) &&
-    !/https?:/.test(trimmed) &&
-    !/[.!?]\s+\S/.test(trimmed)
-  );
+export function emailMatchesName(email: string, fullName: string): boolean {
+  const local = fold(email.split("@")[0]).replace(/[^a-z]/g, "");
+  const parts = fold(fullName)
+    .replace(/^(dr|prof|mr|mrs|ms|eng)\.?\s+/, "")
+    .split(/[\s'’-]+/)
+    .map((p) => p.replace(/[^a-z]/g, ""))
+    .filter((p) => p.length > 0 && !PARTICLE.test(p));
+  if (parts.length === 0 || local.length < 2) return false;
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  if (parts.length === 1) return local === first;
+  if (local === first) return first.length >= 3;
+  const lastHit = last.length >= 2 && local.includes(last);
+  if (!lastHit) return local === first + last[0] || local === first;
+  // the surname is in the address; the first name must be reflected too
+  // (initial at either end, or the full first name)
+  return local.includes(first) || local.startsWith(first[0]) || local.endsWith(first[0]);
 }
 
-/** "Sales Executive -" → "Sales Executive"; "President Read Bio" → "President". */
-export const tidyTitle = (title: string | null) =>
-  title?.replace(/\s*\b(read|view|see)\s+(bio|more|profile)\b.*$/i, "").replace(/[\s–—|•·:,;-]+$/, "").trim() || null;
+type Tok = { w: string; idx: number; len: number };
 
-/**
- * Words of shop menus, catalogues and site navigation ("Dining Tables",
- * "Body Jets", "Site Map", "Offene Stellen") that pair up like a name and a
- * title on product pages. A person's name never contains them.
- */
-const NON_PERSON_WORDS = new Set(
-  (
-    "dining table tables chairs seats seat sofa sofas coffee sellers seller specialty shades shade pad cushions cushion outdoor showers " +
-    "shower jets rain heads kitchen bathroom accessories collection collections essential advanced ultimate virtual catalog " +
-    "catalogue trade pros look books map gift certificates certificate wish list video library thermostatic faucet faucets direct debit " +
-    "expert reviews review practices independent order samples homeowner corner right now expeditor chime relay weitere " +
-    "informationen offene stellen life sciences verkauf vente flow control dental materials switzerland schweiz suisse outdoor " +
-    "lounge furniture lighting tiles quartz cabinets cabinetry vanity vanities website websites"
-  ).split(" ")
-);
-
-/** Role words that end in "s" in the singular, so they do not make a title plural. */
-const S_ENDING_ROLES = new Set(["sales", "operations", "business development", "analytics", "logistics", "communications"]);
-
-/**
- * "Partners", "Project Managers", "Architects & Designers": a menu heading or
- * team group, not one person's title. Only short or "X & Y" titles, so a real
- * plural job title such as "Product Adoption Managers" survives.
- */
-function pluralOnlyTitle(title: string): boolean {
-  if (title.split(/\s+/).length > 2 && !/\s(&|and|und|et)\s/i.test(title)) return false;
-  const roles = Array.from(title.matchAll(new RegExp(TITLE_WORDS.source, "gi"))).map((m) => m[0].toLowerCase());
-  return roles.length > 0 && roles.every((role) => role.endsWith("s") && !S_ENDING_ROLES.has(role));
-}
-
-const OTHER_COMPANY_SUFFIX = /\b(ltd|limited|inc|llc|plc|gmbh|ag|sa|srl|s\.p\.a|corp|corporation|associates)\b\.?/i;
-
-/**
- * Final check on a found person, also re-applied to saved discovery results
- * (no re-crawl): the name must be a person's, not a product line, menu item or
- * the company itself; the title must be one person's job at this company.
- * Returns the person with a tidied title, or null to drop it.
- */
-export function plausiblePerson<T extends FoundPerson>(person: T, companyName: string | null | undefined): T | null {
-  const words = person.fullName.trim().split(/\s+/);
-  if (words.some((word) => NON_PERSON_WORDS.has(fold(word)))) return null;
-  if (words.filter((word) => !NAME_PARTICLES.has(word)).some((word) => word.length < 2) && !person.email) return null; // "L C"; an initial "H." is fine
-  const company = fold(companyName ?? "")
-    .split(" ")
-    .filter((word) => word.length >= 4 && !GENERIC_COMPANY_WORDS.has(word));
-  if (words.some((word) => company.includes(fold(word)))) return null;
-  let jobTitle = tidyTitle(person.jobTitle);
-  if (jobTitle) {
-    const badTitle =
-      /\d|["″]/.test(jobTitle) ||
-      /^(my |create (an )?)?account$/i.test(jobTitle) ||
-      /\b(sheets|catalog|catalogue|chairs?|cushions|shades|shower|faucet|collection|website by|kooperation|qualit[eé]|kommunikation|communication)\b/i.test(jobTitle) ||
-      pluralOnlyTitle(jobTitle);
-    if (badTitle && person.evidence === "team-card") return null; // the title was the only evidence
-    if (badTitle) jobTitle = null;
-    else if (OTHER_COMPANY_SUFFIX.test(jobTitle) && !company.some((word) => fold(jobTitle!).includes(word))) {
-      if (person.evidence === "team-card") return null; // a client's or partner's person
-      jobTitle = null;
+/** The named person printed in the same block as `email`, if the address carries their name. */
+export function personNextTo(email: string, text: string): Pick<HarvestedEmail, "context" | "fullName" | "jobTitle" | "phone"> {
+  const lower = text.toLowerCase();
+  const i = lower.indexOf(email);
+  if (i < 0) return { context: null, fullName: null, jobTitle: null, phone: null };
+  const before = text.slice(Math.max(0, i - 240), i);
+  const after = text.slice(i + email.length, i + email.length + 80);
+  const context = (before + email + after).replace(/\s+/g, " ").trim();
+  // Only the block after the previous email — never borrow the previous person's name.
+  const prev = Array.from(before.matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)).pop();
+  const block = prev ? before.slice((prev.index ?? 0) + prev[0].length) : before;
+  const toks: Tok[] = Array.from(block.matchAll(/[^\s|]+|\|/g)).map((m) => ({
+    w: m[0].replace(/[,:;()]+$/, "").replace(/^[(]+/, ""),
+    idx: m.index ?? 0,
+    len: m[0].length,
+  }));
+  let best: { name: string; end: number; n: number; endPos: number } | null = null;
+  for (let s = 0; s < toks.length; s++) {
+    if (!isCapToken(toks[s].w)) continue;
+    for (let e = s + 1; e < Math.min(toks.length, s + 5); e++) {
+      const w = toks[e].w;
+      if (!(isCapToken(w) || PARTICLE.test(w))) break;
+      if (!isCapToken(w)) continue;
+      const name = toks.slice(s, e + 1).map((t) => t.w).join(" ");
+      if (!emailMatchesName(email, name)) continue;
+      if (!best || toks[e].idx > best.end || (toks[e].idx === best.end && e - s > best.n))
+        best = { name, end: toks[e].idx, n: e - s, endPos: toks[e].idx + toks[e].len };
     }
   }
-  return { ...person, jobTitle };
+  if (!best) return { context, fullName: null, jobTitle: null, phone: null };
+  const seg = block.slice(best.endPos);
+  const phoneMatch = seg.match(PHONE_RE) ?? after.match(PHONE_RE);
+  const titleText = seg
+    .split(PHONE_RE)[0]
+    .replace(/\b(tel|phone|mobile|mob|email|e-mail|direct|call|fax)\b\s*[:.]?/gi, " ")
+    .replace(/(^|\s)[MTEFmtef]\s*[:.](?=\s|$)/g, " ")
+    .replace(/[|:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[-–,\s]+|[-–,\s]+$/g, "");
+  const jobTitle = titleText && titleText.length <= 80 && TITLE_RE.test(titleText) ? titleText : null;
+  return { context, fullName: best.name, jobTitle, phone: phoneMatch ? phoneMatch[0].trim() : null };
 }
 
-/** Roles a company has one (or two) of. The same one under three or more people is a page-template error. */
-const SINGULAR_ROLE = /\b(founder|co-founder|cofounder|ceo|cto|cfo|coo|chief|president|chair(?:man|woman|person)?|managing director|owner|head of)\b/i;
-
-const GENERIC_COMPANY_WORDS = new Set(
-  (
-    "education educational learning technology technologies tech solutions systems services service group international global " +
-    "partners partnership limited company corporation software digital media labs studio studios network networks school schools " +
-    "europe european united kingdom trading holdings enterprises consulting academy training resources products online the and"
-  ).split(" ")
-);
-
-const ORGANISATION_WORDS =
-  /\b(school|schools|trust|college|academy|academies|university|council|district|federation|hospital|nhs|ltd|limited|inc|llc|plc|gmbh|group|partnership|primary|secondary|high|grammar|institute|foundation|board of education|county)\b/i;
-
-/**
- * "Head of HR, Lakes College West Cumbria" / "Business Manager at Southgate
- * School": the title names another organisation — a customer quote or case
- * study, not the company's own staff.
- */
-export function titleNamesOtherOrganisation(title: string, companyName: string | null | undefined): boolean {
-  const tail = title.match(/(?:,|\bat\b|@|\s[–—-]\s)\s*(.+)$/i)?.[1];
-  if (!tail || !ORGANISATION_WORDS.test(tail)) return false;
-  // Only distinctive words of the company's name ("arbor"), not generic ones
-  // ("education", "partners") that a customer's name can share.
-  const company = fold(companyName ?? "")
-    .split(" ")
-    .filter((word) => word.length >= 4 && !GENERIC_COMPANY_WORDS.has(word));
-  const tailKey = fold(tail);
-  return !company.some((word) => tailKey.includes(word));
-}
-
-/** Split "Jane Doe – Sales Director" / "Jane Doe, CEO" into name and title. */
-function nameAndTitle(line: string): { name: string; title: string | null } | null {
-  const clean = line.replace(/⟦[A-Z]+:[^⟧]*⟧/g, " ").replace(/\s+/g, " ").trim();
-  if (looksLikeName(clean)) return { name: clean, title: null };
-  const parts = clean.split(/\s+[–—|•·:-]\s+|,\s+/);
-  if (parts.length >= 2 && looksLikeName(parts[0]) && looksLikeTitle(parts.slice(1).join(", "))) {
-    return { name: parts[0], title: parts.slice(1).join(", ").trim() };
-  }
-  return null;
-}
-
-/**
- * The address could belong to this name: jane.doe, janedoe, jdoe, j.doe,
- * doe.jane, jane, doej. Anything else does not attribute the email.
- */
-export function emailMatchesName(email: string, name: string): boolean {
-  const local = fold(email.split("@")[0]).replace(/ /g, "");
-  const words = fold(name).split(" ").filter((w) => !NAME_PARTICLES.has(w) && w.length > 0);
-  if (words.length < 2 || !local) return false;
-  const first = words[0];
-  const last = words[words.length - 1];
-  const candidates = new Set([
-    first + last,
-    last + first,
-    first[0] + last,
-    first + last[0],
-    last + first[0],
-    first,
-    last,
-    words.join(""),
-  ]);
-  if (first.length >= 3 && candidates.has(local)) return true;
-  if (candidates.has(local) && local.length >= 4) return true;
-  return (first.length >= 3 && local.startsWith(first) && local.includes(last)) || (local.startsWith(first[0]) && local.endsWith(last) && last.length >= 3);
-}
-
-function linkedInIn(line: string): string | null {
-  return line.match(/⟦LI:([^⟧]+)⟧/)?.[1] ?? null;
-}
-
-/** LinkedIn /in/<slug> plausibly belongs to the name (a name word appears in the slug). */
-function linkedInMatchesName(url: string, name: string): boolean {
-  const slug = fold(decodeURIComponent(url.match(/linkedin\.com\/in\/([^/?#]+)/i)?.[1] ?? "")).replace(/ /g, "");
-  return fold(name)
-    .split(" ")
-    .some((word) => word.length >= 3 && slug.includes(word));
-}
-
-// ---------------------------------------------------------------------------
-// Phones
-
-const PHONE_LABEL = /\b(tel|telephone|phone|call us|call|t|switchboard|office|fon|telefon|téléphone|tél)\b\.?\s*[:.]?\s*(\+?[\d(][\d\s().-]{6,}\d)/i;
-
-function normalisePhone(raw: string): string | null {
-  const trimmed = raw.replace(/[^\d+()\s.-]/g, "").replace(/\s+/g, " ").trim();
-  const digits = trimmed.replace(/\D/g, "");
-  if (digits.length < 7 || digits.length > 15) return null;
-  if (/^(19|20)\d{2}$/.test(digits)) return null;
-  return trimmed;
-}
-
-// ---------------------------------------------------------------------------
-// Structured data
-
-function jsonLdPeople(html: string): Array<{ name: string; jobTitle: string | null; email: string | null; linkedIn: string | null }> {
-  const people: Array<{ name: string; jobTitle: string | null; email: string | null; linkedIn: string | null }> = [];
-  const visit = (node: unknown) => {
-    if (Array.isArray(node)) return node.forEach(visit);
-    if (!node || typeof node !== "object") return;
-    const record = node as Record<string, unknown>;
-    const type = record["@type"];
-    const isPerson = type === "Person" || (Array.isArray(type) && type.includes("Person"));
-    if (isPerson && typeof record.name === "string") {
-      const sameAs = ([] as unknown[]).concat(record.sameAs ?? [], record.url ?? []).filter((v): v is string => typeof v === "string");
-      people.push({
-        name: record.name.trim(),
-        jobTitle: typeof record.jobTitle === "string" ? record.jobTitle.trim() : null,
-        email: typeof record.email === "string" ? record.email.replace(/^mailto:/i, "").trim().toLowerCase() : null,
-        linkedIn: sameAs.find((v) => /linkedin\.com\/in\//i.test(v)) ?? null,
-      });
-    }
-    for (const value of Object.values(record)) if (value && typeof value === "object") visit(value);
-  };
-  for (const match of Array.from(html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi))) {
+/** Every email a page publishes, classified, with any named person next to it. */
+export function harvestEmails(html: string, ownRoots: string[]): HarvestedEmail[] {
+  const norm = normaliseHtml(html);
+  const text = htmlToText(norm);
+  const found = new Set<string>();
+  for (const m of Array.from(norm.matchAll(/mailto:([^"'?>\s]+)/gi))) {
     try {
-      visit(JSON.parse(decodeEntities(match[1].trim())));
+      found.add(decodeURIComponent(m[1]).toLowerCase().trim());
     } catch {
-      // malformed JSON-LD is common; ignore
+      /* malformed mailto */
     }
+  }
+  for (const m of Array.from(text.matchAll(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi))) found.add(m[0].toLowerCase());
+  const out: HarvestedEmail[] = [];
+  for (const raw of Array.from(found)) {
+    const email = raw.replace(/^[^a-z0-9]+|[.,;:)]+$/g, "");
+    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) || JUNK_EMAIL.test(email)) continue;
+    const dom = email.split("@")[1];
+    const ownDomain = ownRoots.some((r) => dom === r || dom.endsWith("." + r));
+    const kind = isSharedInbox(email.split("@")[0]) ? "shared" : "personal";
+    const person = kind === "personal" ? personNextTo(email, text) : { context: personNextTo(email, text).context, fullName: null, jobTitle: null, phone: null };
+    out.push({ email, ownDomain, kind, ...person });
+  }
+  return out;
+}
+
+/** schema.org Person nodes (article authors excluded — they are often agencies). */
+export function jsonLdPeople(html: string): JsonLdPerson[] {
+  const people: JsonLdPerson[] = [];
+  for (const m of Array.from(html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi))) {
+    let data: unknown;
+    try {
+      data = JSON.parse(m[1]);
+    } catch {
+      continue;
+    }
+    const walk = (o: unknown, parentKey?: string) => {
+      if (!o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach((x) => walk(x, parentKey));
+      const rec = o as Record<string, unknown>;
+      const type = rec["@type"];
+      const isPerson = type === "Person" || (Array.isArray(type) && type.includes("Person"));
+      if (isPerson && typeof rec.name === "string" && /\s/.test(rec.name.trim()) && parentKey !== "author" && parentKey !== "creator") {
+        const org = (rec.worksFor ?? rec.affiliation) as Record<string, unknown> | undefined;
+        const sameAs = ([] as unknown[]).concat(rec.sameAs ?? []).filter((u): u is string => typeof u === "string");
+        people.push({
+          fullName: rec.name.trim(),
+          jobTitle: typeof rec.jobTitle === "string" ? rec.jobTitle.trim() : null,
+          email: typeof rec.email === "string" ? rec.email.replace(/^mailto:/, "").trim().toLowerCase() : null,
+          linkedin: sameAs.find((u) => /linkedin\.com\/in\//i.test(u)) ?? null,
+          organisation: org && typeof org === "object" && typeof org.name === "string" ? org.name : null,
+        });
+      }
+      for (const [k, v] of Object.entries(rec)) walk(v, k);
+    };
+    walk(data);
   }
   return people;
 }
 
-// ---------------------------------------------------------------------------
-// Page extraction
-
-export type ExtractOptions = {
-  sourceUrl: string;
-  /** The company's registrable domain(s); emails elsewhere are ignored. */
-  domains: string[];
-  /** Team/people/leadership/about pages: also collect named people without an email. */
-  teamPage: boolean;
-  /** The exhibitor's name, to tell its own staff from quoted customers. */
-  companyName?: string | null;
-};
-
-export function extractPage(html: string, options: ExtractOptions): PageExtraction {
-  const { sourceUrl, domains } = options;
-  const out: PageExtraction = { people: [], genericEmails: [], unattributedEmails: [], phones: [], protectedEmails: 0, offDomainEmails: 0 };
-  out.protectedEmails = (html.match(/data-cfemail=|\/cdn-cgi\/l\/email-protection/gi) ?? []).length;
-
-  const seenEmails = new Set<string>();
-  const peopleByKey = new Map<string, FoundPerson>();
-  const addPerson = (person: FoundPerson) => {
-    if (person.jobTitle && titleNamesOtherOrganisation(person.jobTitle, options.companyName)) return;
-    const key = person.email ?? fold(person.fullName);
-    const existing = peopleByKey.get(key) ?? peopleByKey.get(fold(person.fullName));
-    if (existing) {
-      existing.jobTitle ??= person.jobTitle;
-      existing.email ??= person.email;
-      existing.linkedInUrl ??= person.linkedInUrl;
-      return;
-    }
-    peopleByKey.set(key, person);
-  };
-
-  for (const person of jsonLdPeople(html)) {
-    if (!looksLikeName(person.name) && person.name.split(/\s+/).length < 2) continue;
-    const email = person.email && emailOnDomain(person.email, domains) ? person.email : null;
-    if (email) seenEmails.add(email);
-    addPerson({ fullName: person.name, jobTitle: person.jobTitle, email, linkedInUrl: person.linkedIn, sourceUrl, evidence: "schema" });
+/** linkedin.com/in/ profile links a company publishes on its own pages. */
+export function linkedInLinks(html: string): LinkedInLink[] {
+  const norm = normaliseHtml(html);
+  const out: LinkedInLink[] = [];
+  const seen = new Set<string>();
+  for (const m of Array.from(norm.matchAll(/<a\b[^>]*href\s*=\s*["'](https?:\/\/[a-z]{0,3}\.?linkedin\.com\/in\/[^"'?#]+)[^"']*["']/gi))) {
+    const url = m[1].replace(/^http:/, "https:").replace(/\/$/, "");
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const ctx = htmlToText(norm.slice(Math.max(0, (m.index ?? 0) - 1500), m.index)).slice(-200);
+    const names = Array.from(ctx.matchAll(/([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+(?:\s[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+){1,3})/g))
+      .map((x) => x[1])
+      .filter((n) => n.split(" ").every((w: string) => !NOT_A_NAME.test(w)));
+    out.push({ url, nearbyName: names.length ? names[names.length - 1] : null, context: ctx.trim() });
   }
-
-  const lines = htmlToLines(html);
-
-  // Emails, with a name nearby that agrees with the address.
-  lines.forEach((line, index) => {
-    for (const email of emailsInLine(line)) {
-      if (seenEmails.has(email)) continue;
-      seenEmails.add(email);
-      if (!emailOnDomain(email, domains)) {
-        out.offDomainEmails += 1;
-        continue;
-      }
-      if (emailType(email) === "generic") {
-        out.genericEmails.push({ email, type: "generic", sourceUrl });
-        continue;
-      }
-      let attributed: FoundPerson | null = null;
-      for (const offset of [0, -1, -2, 1, -3, 2, -4, 3]) {
-        const candidate = lines[index + offset];
-        if (!candidate) continue;
-        const parsed = nameAndTitle(candidate);
-        if (!parsed || !emailMatchesName(email, parsed.name)) continue;
-        let title = parsed.title;
-        for (const near of [index + offset + 1, index + offset - 1, index + offset + 2]) {
-          if (title) break;
-          const text = lines[near]?.replace(/⟦[A-Z]+:[^⟧]*⟧/g, " ").trim();
-          if (text && looksLikeTitle(text) && !looksLikeName(text)) title = text;
-        }
-        const linkedIn = [candidate, line, lines[index + 1] ?? ""].map(linkedInIn).find((url) => url && linkedInMatchesName(url, parsed.name)) ?? null;
-        attributed = { fullName: parsed.name, jobTitle: title, email, linkedInUrl: linkedIn, sourceUrl, evidence: "email+name" };
-        break;
-      }
-      if (attributed) addPerson(attributed);
-      else out.unattributedEmails.push({ email, type: "personal", sourceUrl });
-    }
-  });
-
-  // Team cards: a name with a job title right next to it (no email on the card).
-  if (options.teamPage) {
-    lines.forEach((line, index) => {
-      const parsed = nameAndTitle(line);
-      if (!parsed) return;
-      let title = parsed.title;
-      const plain = (at: number) => lines[at]?.replace(/⟦[A-Z]+:[^⟧]*⟧/g, " ").trim() ?? "";
-      if (!title) {
-        // Name then title is the usual card. The line above is used only when
-        // it cannot be the previous person's title (no name right above it).
-        const next = plain(index + 1);
-        const previous = plain(index - 1);
-        if (next && looksLikeTitle(next) && !looksLikeName(next)) title = next;
-        else if (previous && looksLikeTitle(previous) && !looksLikeName(previous) && !nameAndTitle(lines[index - 2] ?? "")) title = previous;
-      }
-      if (!title) return;
-      const linkedIn =
-        [line, lines[index + 1] ?? "", lines[index + 2] ?? "", lines[index - 1] ?? ""].map(linkedInIn).find((url) => url && linkedInMatchesName(url, parsed.name)) ??
-        null;
-      addPerson({ fullName: parsed.name, jobTitle: title, email: null, linkedInUrl: linkedIn, sourceUrl, evidence: "team-card" });
-    });
-  }
-
-  // Business phone numbers: tel: links and labelled numbers.
-  const phones = new Set<string>();
-  for (const line of lines) {
-    for (const match of Array.from(line.matchAll(/⟦TEL:([^⟧]+)⟧/g))) {
-      const phone = normalisePhone(decodeURIComponent(match[1]));
-      if (phone) phones.add(phone);
-    }
-    const labelled = line.replace(/⟦[A-Z]+:[^⟧]*⟧/g, " ").match(PHONE_LABEL);
-    if (labelled) {
-      const phone = normalisePhone(labelled[2]);
-      if (phone) phones.add(phone);
-    }
-  }
-  out.phones = Array.from(phones).map((phone) => ({ phone, sourceUrl }));
-  const people = Array.from(peopleByKey.values())
-    .map((person) => plausiblePerson(person, options.companyName))
-    .filter((person): person is FoundPerson => person !== null);
-  const titleCount = new Map<string, number>();
-  for (const person of people) if (person.jobTitle) titleCount.set(person.jobTitle, (titleCount.get(person.jobTitle) ?? 0) + 1);
-  for (const person of people) {
-    if (person.jobTitle && SINGULAR_ROLE.test(person.jobTitle) && (titleCount.get(person.jobTitle) ?? 0) >= 3) person.jobTitle = null;
-  }
-  out.people = people;
   return out;
+}
+
+/** A LinkedIn profile URL plausibly belongs to `fullName` (both name parts in the slug). */
+export function linkedInSlugMatches(url: string, fullName: string): boolean {
+  const slug = fold(decodeURIComponent(url.split("/in/")[1] ?? "")).replace(/[^a-z]/g, "");
+  const parts = fold(fullName).split(/\s+/).map((p) => p.replace(/[^a-z]/g, "")).filter((p) => p.length > 1 && !PARTICLE.test(p));
+  if (parts.length < 2) return false;
+  return slug.includes(parts[0]) && slug.includes(parts[parts.length - 1]);
+}
+
+/** Companies House "SURNAME, Forenames" → "Forenames Surname". */
+export function officerDisplayName(registerName: string): string {
+  const [last, rest] = registerName.split(",");
+  if (!rest) return registerName.trim();
+  const surname = last.trim().toLowerCase().replace(/(^|[\s'-])[a-zà-öø-ÿ\u0100-\u024f]/g, (m) => m.toUpperCase());
+  return `${rest.trim()} ${surname}`;
+}
+
+/** Name key used for duplicate checks: first + last token, accents folded. */
+export function personNameKey(fullName: string | null | undefined): string {
+  const t = fold(fullName ?? "")
+    .replace(/^(dr|prof|mr|mrs|ms|eng)\.?\s+/, "")
+    .replace(/[^a-z\s]/g, "")
+    .split(/\s+/)
+    .filter(Boolean);
+  return t.length ? `${t[0]} ${t[t.length - 1]}` : "";
 }

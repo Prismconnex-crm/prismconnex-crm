@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Reply } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { GmailMessage, GmailMessagePage, GmailMessageSummary, GmailStatus } from "@/models/gmail-integration";
 import { GmailConnectionCard } from "./gmail-connection-card";
@@ -44,6 +45,9 @@ export function GmailMailSection() {
     const [body, setBody] = useState("");
     const [replyBody, setReplyBody] = useState("");
     const readController = useRef<AbortController | null>(null);
+    const emailBodyRef = useRef<HTMLDivElement | null>(null);
+    const replyFormRef = useRef<HTMLFormElement | null>(null);
+    const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
     const sendLock = useRef(false);
     const connected = status?.connection?.status === "connected" || status?.connection?.status === "error";
     const ready = connected && status?.mailboxReady;
@@ -72,6 +76,16 @@ export function GmailMailSection() {
         finally { if (!controller.signal.aborted) setReading(false); }
     }, []);
     function resetPage() { setPage(undefined); setHistory([]); }
+    function focusReply() {
+        const container = emailBodyRef.current;
+        const form = replyFormRef.current;
+        if (!container || !form || busy) return;
+        replyInputRef.current?.focus({ preventScroll: true });
+        container.scrollTo({
+            top: container.scrollTop + form.getBoundingClientRect().top - container.getBoundingClientRect().top,
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+    }
     async function submit(event: FormEvent, reply: boolean) {
         event.preventDefault(); if (sendLock.current || (reply && !selected)) return;
         sendLock.current = true; setBusy(true); setError(null); setNotice(null);
@@ -111,11 +125,11 @@ export function GmailMailSection() {
                 <section className={`${panel} flex min-h-0 min-w-0 flex-col overflow-hidden`} aria-label="Message list"><h2 className="mb-3 shrink-0 font-semibold">{folder === "inbox" ? "Inbox" : "Sent emails"}</h2>{loading ? <p role="status">Loading messages…</p> : messages.length === 0 ? <p className="text-sm text-slate-500">{error ? "Messages could not be loaded." : "No messages found."}</p> : <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto scrollbar-none overscroll-contain dark:divide-white/10">{messages.map(message => <li key={message.id}><button disabled={busy} aria-pressed={selected?.id === message.id} onClick={() => void openMessage(message.id)} className={`w-full rounded-md px-2 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/5 ${selected?.id === message.id ? "bg-indigo-50 dark:bg-indigo-900/20" : ""}`}><p className={`truncate text-sm ${message.unread ? "font-bold" : "font-medium"}`}>{message.subject || "(No subject)"}</p><p className="mt-1 truncate text-xs text-slate-500">{folder === "sent" ? message.to : message.from}</p><p className="mt-1 text-xs text-slate-500">{when(message.date)}</p><p className="mt-1 line-clamp-2 text-xs text-slate-500">{message.snippet}</p></button></li>)}</ul>}
                     <div className="mt-4 flex shrink-0 justify-between"><button className={button} disabled={busy || loading || history.length === 0} onClick={() => { setPage(history[history.length - 1]); setHistory(values => values.slice(0, -1)); }}>Previous</button><button className={button} disabled={busy || loading || !nextPage} onClick={() => { setHistory(values => [...values, page]); setPage(nextPage!); }}>Next</button></div>
                 </section>
-                <section className={`${panel} flex min-h-0 min-w-0 flex-col overflow-hidden`} aria-label="Email reader">{reading ? <p role="status">Loading email…</p> : selected ? <><div className="max-h-[45%] shrink-0 overflow-y-auto scrollbar-none overscroll-contain [overflow-wrap:anywhere]"><h2 className="break-words text-lg font-semibold">{selected.subject || "(No subject)"}</h2><dl className="my-3 space-y-1 break-words text-sm text-slate-500"><div><dt className="inline font-semibold">From: </dt><dd className="inline">{selected.from}</dd></div><div><dt className="inline font-semibold">To: </dt><dd className="inline">{selected.to}</dd></div><div><dt className="inline font-semibold">Date: </dt><dd className="inline">{when(selected.date)}</dd></div></dl></div>
-                    <div key={selected.id} role="region" aria-label="Email body" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto scrollbar-none overscroll-contain [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
+                <section className={`${panel} flex min-h-0 min-w-0 flex-col overflow-hidden`} aria-label="Email reader">{reading ? <p role="status">Loading email…</p> : selected ? <><div className="max-h-[45%] shrink-0 overflow-y-auto scrollbar-none overscroll-contain [overflow-wrap:anywhere]"><div className="flex items-start justify-between gap-3"><h2 className="min-w-0 flex-1 break-words text-lg font-semibold">{selected.subject || "(No subject)"}</h2>{folder === "inbox" && <button type="button" onClick={focusReply} disabled={busy} aria-controls="gmail-reply-form" className={`${button} inline-flex shrink-0 items-center gap-1.5 text-indigo-600 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-indigo-300 dark:hover:bg-indigo-500/10`}><Reply className="size-4" aria-hidden="true" />Reply</button>}</div><dl className="my-3 space-y-1 break-words text-sm text-slate-500"><div><dt className="inline font-semibold">From: </dt><dd className="inline">{selected.from}</dd></div><div><dt className="inline font-semibold">To: </dt><dd className="inline">{selected.to}</dd></div><div><dt className="inline font-semibold">Date: </dt><dd className="inline">{when(selected.date)}</dd></div></dl></div>
+                    <div ref={emailBodyRef} key={selected.id} role="region" aria-label="Email body" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto scrollbar-none overscroll-contain [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
                     {selected.text ? <div className="whitespace-pre-wrap break-words text-sm leading-6">{selected.text}</div> : selected.html ? <iframe title="Email content" sandbox="" referrerPolicy="no-referrer" srcDoc={htmlDocument(selected.html)} className="h-[420px] w-full rounded-lg bg-white" /> : <p className="text-sm text-slate-500">This email has no displayable text content.</p>}
                     <p className="mt-3 text-xs text-slate-500">Attachments are not downloaded. Remote images are blocked.</p>
-                    {folder === "inbox" && <form className="mt-5 space-y-2 border-t pt-4 dark:border-white/10" onSubmit={event => void submit(event, true)}><label className="block text-sm font-semibold">Reply to {selected.replyTo || selected.from}<textarea required rows={4} maxLength={50000} className={`${field} mt-2 font-normal`} value={replyBody} onChange={event => setReplyBody(event.target.value)} disabled={busy} /></label><button disabled={busy || !replyBody.trim()} className={`${button} bg-indigo-600 text-white`}>{busy ? "Sending…" : "Send reply"}</button></form>}
+                    {folder === "inbox" && <form ref={replyFormRef} id="gmail-reply-form" className="mt-5 space-y-2 border-t pt-4 dark:border-white/10" onSubmit={event => void submit(event, true)}><label className="block text-sm font-semibold">Reply to {selected.replyTo || selected.from}<textarea ref={replyInputRef} required rows={4} maxLength={50000} className={`${field} mt-2 font-normal`} value={replyBody} onChange={event => setReplyBody(event.target.value)} disabled={busy} /></label><button disabled={busy || !replyBody.trim()} className={`${button} bg-indigo-600 text-white`}>{busy ? "Sending…" : "Send reply"}</button></form>}
                     </div>
                 </> : <p className="text-sm text-slate-500">Select an email to read it.</p>}</section>
             </div>

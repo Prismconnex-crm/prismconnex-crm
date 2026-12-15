@@ -51,7 +51,7 @@ const EVENTS: { key: ToggleKey; label: string; description: string }[] = [
     { key: "notifyDeal", label: "Deals", description: "Stage changes and closures" },
     { key: "notifyTask", label: "Tasks", description: "Assignments and due dates" },
     { key: "notifyMeeting", label: "Meetings", description: "Calendar and video meeting changes and reminders" },
-    { key: "notifyMessage", label: "Messages", description: "New notes on leads you own" },
+    { key: "notifyMessage", label: "Messages", description: "New lead notes and incoming-mail popups while the CRM is open" },
     { key: "notifySystem", label: "System", description: "Security and product announcements" },
 ];
 

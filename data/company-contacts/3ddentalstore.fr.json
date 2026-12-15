@@ -1,0 +1,196 @@
+{
+  "domain": "3ddentalstore.fr",
+  "source": "contacts_added_to_excel.xlsx",
+  "contacts": [
+    {
+      "fullName": "Guillaume Carpentier",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable pôle impression 3D",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Arnaud Cavoret",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable support et développement",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Brahim Mansour",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable Marketing",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Handel Laouer",
+      "company": "3D Dental Store",
+      "jobTitle": "Technicien Support en impression 3D",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Laura Roussel",
+      "company": "3D Dental Store",
+      "jobTitle": "Technicien support impression 3d",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Guillaume Marcotte",
+      "company": "3D Dental Store",
+      "jobTitle": "Directeur technique",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Rudy Pineau",
+      "company": "3D Dental Store",
+      "jobTitle": "Apprenti chargé de communication",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Alexandre Prevost",
+      "company": "3D Dental Store",
+      "jobTitle": "Technicien support impression 3D",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Sandrine Moukoko",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable d'administration des ventes et achats",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Clara Duperray",
+      "company": "3D Dental Store",
+      "jobTitle": "Technicienne support et Formatrice",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Michel Rouland",
+      "company": "3D Dental Store",
+      "jobTitle": "Administrateur de systèmes informatiques",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Anne Sophie Poiret",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable service achats/vente",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Géraldine Debris",
+      "company": "3D Dental Store",
+      "jobTitle": "Adjointe Responsable Qualité",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Adrien Siroy",
+      "company": "3D Dental Store",
+      "jobTitle": "Spécialiste infrastructure",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Teddy Chambard",
+      "company": "3D Dental Store",
+      "jobTitle": "Assistance technique",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Tom Vassault",
+      "company": "3D Dental Store",
+      "jobTitle": "Ingénieur d’assurance qualité",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Aline Anquetil",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable qualité",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Jonathan Vahé",
+      "company": "3D Dental Store",
+      "jobTitle": "Responsable impression 3D",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    },
+    {
+      "fullName": "Eliot Martin",
+      "company": "3D Dental Store",
+      "jobTitle": "Technicien impression 3D support",
+      "email": null,
+      "mobile": null,
+      "country": "France",
+      "personLinkedInUrl": null,
+      "companyLinkedInUrl": null
+    }
+  ]
+}

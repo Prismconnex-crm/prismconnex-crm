@@ -1,15 +1,15 @@
 /**
  * Free contact & email discovery from exhibitors' own public websites
- * (lib/contact-discovery/). No paid APIs, no Prospeo. Writes reports only —
+ * (lib/website-discovery/). No paid APIs, no Prospeo. Writes reports only —
  * nothing goes into the database from this script.
  *
- *   npm run contacts:discover -- --as=<admin email> --limit=5
- *   npm run contacts:discover -- --as=<admin email> --only=<exhibitorId,...>
- *   npm run contacts:discover -- --as=<admin email> --report
- *   npm run contacts:discover -- --as=<admin email> --import [--only=<exhibitorId,...>]
+ *   npm run contacts:discover-website -- --as=<admin email> --limit=5
+ *   npm run contacts:discover-website -- --as=<admin email> --only=<exhibitorId,...>
+ *   npm run contacts:discover-website -- --as=<admin email> --report
+ *   npm run contacts:discover-website -- --as=<admin email> --import [--only=<exhibitorId,...>]
  *
  * --import writes the reviewed results (state.json) into the CRM through
- * lib/contact-discovery/import.ts: people → ExhibitorContact (source
+ * lib/website-discovery/import.ts: people → ExhibitorContact (source
  * "website"), company mailboxes → ExhibitorCompanyEmail. No web requests.
  *
  * Pending exhibitors: a valid company website, no contacts in the CRM yet
@@ -18,8 +18,8 @@
  * publish an email they lack; the report says what an import would add).
  *
  * Batches (several events, one at a time):
- *   npm run contacts:discover -- --as=<admin email> --batch=batch-1 [--limit=5]
- *   npm run contacts:discover -- --as=<admin email> --batch=batch-1 --import
+ *   npm run contacts:discover-website -- --as=<admin email> --batch=batch-1 [--limit=5]
+ *   npm run contacts:discover-website -- --as=<admin email> --batch=batch-1 --import
  * The batch file reports/contact-discovery/batches/<batch>.json ({ name, events })
  * names the events; they are processed in that order. Companies run in groups of
  * --group-size (default 5); after every group the event reports and the batch
@@ -42,10 +42,10 @@ import { prisma } from "@/lib/db/prisma";
 import { getCompanyContacts, hasImportedContactList, type CompanyContact } from "@/lib/companies/company-contacts";
 import { ALLOWED_BATCH_EVENTS, validWebsiteDomain } from "@/lib/prospeo/batch";
 import { assertProspeoAdmin } from "@/lib/prospeo/access";
-import { discoverSite, type SiteDiscovery } from "@/lib/contact-discovery/crawl";
-import { compareWithCrm, type ComparedPerson } from "@/lib/contact-discovery/compare";
-import { plausiblePerson } from "@/lib/contact-discovery/extract";
-import { importCompany, type DiscoveryStore } from "@/lib/contact-discovery/import";
+import { discoverSite, type SiteDiscovery } from "@/lib/website-discovery/crawl";
+import { compareWithCrm, type ComparedPerson } from "@/lib/website-discovery/compare";
+import { plausiblePerson } from "@/lib/website-discovery/extract";
+import { importCompany, type DiscoveryStore } from "@/lib/website-discovery/import";
 
 type Outcome = {
   exhibitorId: string;

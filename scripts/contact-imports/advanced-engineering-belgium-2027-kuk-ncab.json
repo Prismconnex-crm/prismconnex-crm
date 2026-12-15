@@ -1,0 +1,18 @@
+{
+  "event": "Advanced Engineering Belgium, Ghent 2027 (advanced-engineering-belgium-ghent-2027-05-26)",
+  "workbook": "KUK_NCAB_Contacts.xlsx",
+  "_columnsNote": "The export's labels are shifted: 'City' holds the country, 'Company Size' the city, 'Industry' the industry, 'Seniority' the seniority; 'Country' (G) holds leftover 'No email'/'No mobile' text. There is no company-size data.",
+  "columns": { "country": "H", "city": "I", "companySize": null, "industry": "J", "seniority": "K" },
+  "statusColumn": "G",
+  "companies": [
+    { "sheetName": "KUK Coils", "key": "kuk-coils-aeb", "exhibitorId": "dfbef6cf-b5ac-43a5-97ab-edd59f4f9319", "crmName": "KUK Coils" },
+    { "sheetName": "NCAB Group Benelux", "key": "ncab-benelux-aeb", "exhibitorId": "db8aa465-5121-4397-87f3-2218534115e4", "crmName": "NCAB Group Benelux" },
+    { "sheetName": "NiniX Technologies", "key": "ninix-aeb", "exhibitorId": "05f9a164-d733-4a3e-b6e6-debcbc5934b4", "crmName": "Ninix Technologies" },
+    { "sheetName": "Phoenix Contact USA", "key": "phoenix-contact-aeb", "exhibitorId": "5d158edf-4450-4f36-a4b0-d604f8274ff9", "crmName": "Phoenix Contact" },
+    { "sheetName": "Pilipili", "key": "pilipili-aeb", "exhibitorId": "57c2539e-509a-4f60-b7c1-1dfdb31540f1", "crmName": "Pilipili" },
+    { "sheetName": "RUTRONIK Electronics Worldwide", "key": "rutronik-aeb", "exhibitorId": "51a2199d-8cec-4a21-9af3-c159706c219c", "crmName": "Rutronik" },
+    { "sheetName": "Smans", "key": "smans-aeb", "exhibitorId": "99b56d7f-0617-4152-b3f4-afb0c6b0d286", "crmName": "Smans" },
+    { "sheetName": "Vink BV (België-Belgique)", "key": "vink-aeb", "exhibitorId": "da4c6cc0-9210-4a42-8df4-b7a00f6ef10a", "crmName": "Vink BV" },
+    { "sheetName": "VIRO", "key": "viro-aeb", "exhibitorId": "30f90ee2-8b30-4185-9912-637a6c3f0006", "crmName": "VIRO" }
+  ]
+}
