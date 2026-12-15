@@ -47,7 +47,7 @@ export const CONDITION_OPERATORS = [
 ] as const;
 /**
  * Engagement facts only Sequence Studio can know: reply detection, task
- * outcome, detected bounce (Gmail only), out-of-office auto-reply and a meeting
+ * outcome, detected bounce (a non-delivery report in the Gmail or Outlook sending mailbox), out-of-office auto-reply and a meeting
  * with the person on the workspace calendar. Unknown provider data is never
  * reported as true.
  */

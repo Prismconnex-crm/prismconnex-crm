@@ -15,7 +15,7 @@ import {
     type UpdateLeadDTO,
 } from "@/models/lead";
 import { AuditService } from "@/lib/audit/audit.service";
-import { NotFoundError, BadRequestError } from "@/lib/http/errors";
+import { NotFoundError, BadRequestError, ConflictError } from "@/lib/http/errors";
 import { prisma } from "@/lib/db/prisma";
 import { TenantContext } from "@/lib/auth/tenant";
 import { authorize, Role } from "@/lib/rbac/authorize";
@@ -141,6 +141,7 @@ export class LeadService {
         const ownerId = data.ownerId === undefined ? this.tenant.userId : data.ownerId;
         if (ownerId && ownerId !== this.tenant.userId) await this.assertMember(ownerId);
         if (data.companyId) await this.assertCompany(data.companyId);
+        if (data.source === "COMPANIES") await this.assertNotDuplicate(data);
 
         // The id argument is only passed when given, so ordinary creates call the repository unchanged.
         const lead = await (id
@@ -153,6 +154,23 @@ export class LeadService {
         if (ownerId) await this.leadAlert('lead.created', lead, created);
         await WebhookService.publish(this.tenant, "lead.created", dto);
         return dto;
+    }
+
+    /**
+     * Leads added from the Companies search must not repeat a person who is
+     * already a lead. The message is "field: reason" so the form shows it on
+     * that field (see fieldErrorFrom in lead-form-dialog.tsx).
+     */
+    private async assertNotDuplicate(data: CreateLeadDTO) {
+        const existing = await LeadRepository.findDuplicate(this.tenant.workspaceId, data);
+        if (!existing) return;
+        const name = existing.fullName ?? "another lead";
+        const sameEmail = Boolean(data.email && existing.email && existing.email.trim().toLowerCase() === data.email.trim().toLowerCase());
+        throw new ConflictError(
+            sameEmail
+                ? `email: ${data.email} already belongs to the lead ${name}.`
+                : `fullName: ${name} at ${existing.companyName ?? data.companyName} is already a lead.`
+        );
     }
 
     async update(id: string, data: UpdateLeadDTO): Promise<LeadDTO> {

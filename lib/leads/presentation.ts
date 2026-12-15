@@ -69,6 +69,7 @@ const SOURCE_LABELS: Record<(typeof LEAD_SOURCES)[number], string> = {
     REFERRAL: "Referral",
     WEBSITE: "Website",
     DISCOVERY: "Company discovery",
+    COMPANIES: "Companies",
     OTHER: "Other",
 };
 

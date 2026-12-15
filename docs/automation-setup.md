@@ -26,7 +26,7 @@ Before the migration is applied, the Automation page shows a "database update" m
 
 Executions, delays, retries, schedule triggers and follow-up scans all run when `POST /api/automations/dispatch` is called with `Authorization: Bearer $CRON_SECRET`. Each tick runs for about 50 s and handles at most 200 executions.
 
-- **Locally:** keep `npm run dev` running, then in a second terminal run `npm run cron:dispatch -- --automations-only`. To process Sequence Studio as well, use `--automations` instead. `--once` runs a single tick. The script reads `CRON_SECRET` and `DISPATCH_BASE_URL` (default `http://localhost:3000`) from `.env`.
+- **Locally:** keep `npm run dev` running, then in a second terminal run `npm run cron:dispatch` (Automation and Sequence Studio together; `-- --automations-only` for Automation alone). `--once` runs a single tick. The script reads `CRON_SECRET` and `DISPATCH_BASE_URL` (default `http://localhost:3000`) from `.env`.
 - **Hosted:** schedule the same authenticated POST every minute, for example with Vercel Cron, Supabase `pg_cron` plus `pg_net`, or GitHub Actions. The route allows 120 s. Keep the secret server-side only.
 
 Activating a rule does not start a scheduler. Until something calls the dispatch route, executions stay `pending`.

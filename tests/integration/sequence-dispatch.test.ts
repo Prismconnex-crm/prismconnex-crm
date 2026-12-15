@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   reply: vi.fn(),
   graph: vi.fn(),
+  watch: vi.fn(),
 }));
 vi.mock('@/repositories/sequence.repository', () => ({ SequenceRepository: mocks }));
 // Scheduler heartbeat writes go to the database; never from tests.
@@ -25,7 +26,7 @@ vi.mock('@/services/outlook-integration.service', () => ({
 vi.mock('@/services/notification.service', () => ({
   NotificationService: { createSystem: vi.fn().mockResolvedValue(null) },
 }));
-vi.mock('@/services/sequence-graph-runner', () => ({ SequenceGraphRunner: { dispatchOne: mocks.graph } }));
+vi.mock('@/services/sequence-graph-runner', () => ({ SequenceGraphRunner: { dispatchOne: mocks.graph, watchOne: mocks.watch } }));
 import { SequenceDispatchService } from '@/services/sequence-dispatch.service';
 const claim = {
   sequence: {
@@ -53,6 +54,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.graph.mockReset();
   mocks.graph.mockResolvedValue(false);
+  mocks.watch.mockReset();
+  mocks.watch.mockResolvedValue(false);
   mocks.claim.mockResolvedValueOnce(claim).mockResolvedValue(null);
   mocks.ownerTenant.mockResolvedValue({
     workspaceId: 'w',
@@ -65,6 +68,16 @@ beforeEach(() => {
   mocks.markSending.mockResolvedValue(true);
 });
 describe('durable sequence dispatch', () => {
+  it('after due work, checks finished recipients for late replies, at most 25 per tick', async () => {
+    mocks.claim.mockReset();
+    mocks.claim.mockResolvedValue(null);
+    mocks.watch.mockResolvedValue(true);
+    const result = await SequenceDispatchService.dispatch();
+    expect(result).toMatchObject({ processed: 0, watched: 25 });
+    mocks.watch.mockReset();
+    mocks.watch.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('db')).mockResolvedValue(true);
+    await expect(SequenceDispatchService.dispatch()).resolves.toMatchObject({ watched: 1 });
+  });
   it('drains several due recipients in one invocation', async () => {
     mocks.claim.mockReset();
     mocks.claim
@@ -72,14 +85,15 @@ describe('durable sequence dispatch', () => {
       .mockResolvedValueOnce({ ...claim, attemptId: 'b' })
       .mockResolvedValue(null);
     const result = await SequenceDispatchService.dispatch();
-    expect(result).toEqual({ processed: 2, enabled: true });
+    expect(result).toEqual({ processed: 2, watched: 0, enabled: true });
     expect(mocks.send).toHaveBeenCalledTimes(2);
   });
   it('stops claiming once the time budget is spent', async () => {
     mocks.claim.mockReset();
     mocks.claim.mockResolvedValue(claim);
     const result = await SequenceDispatchService.dispatch({ budgetMs: 0 });
-    expect(result).toEqual({ processed: 1, enabled: true });
+    expect(result).toEqual({ processed: 1, watched: 0, enabled: true });
+    expect(mocks.watch).not.toHaveBeenCalled();
   });
   it('stops on incoming mail without sending', async () => {
     mocks.reply.mockResolvedValue(true);

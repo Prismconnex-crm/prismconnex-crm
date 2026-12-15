@@ -10,6 +10,8 @@ import {
 } from '@/models/sequence-graph';
 import type { RecipientSnapshot } from '@/models/sequence';
 import { SequenceGraphRepository as Repo, type GraphSequence } from '@/repositories/sequence-graph.repository';
+import { SequenceOnboardingRepository } from '@/repositories/sequence-onboarding.repository';
+import { settingsFingerprint, settingsProblems } from '@/lib/sequences/onboarding';
 import { SequenceRepository } from '@/repositories/sequence.repository';
 import { SequenceService, sequenceDispatcherEnabled } from '@/services/sequence.service';
 import { SequenceGraphRunner, sequenceFacts } from '@/services/sequence-graph-runner';
@@ -87,11 +89,12 @@ export class SequenceGraphService {
     if (data.recipients.length && current.status === 'draft') await SequenceRepository.resolveRecipients(tenant.workspaceId, data.recipients);
     if (current.status !== 'draft' && current.config.event && !data.event)
       throw new BadRequestError('A live event sequence keeps its event. Change the date instead, or duplicate the sequence.');
-    const { expectedRevision: _ignored, ...rest } = data;
+    const { expectedRevision: _ignored, confirmSettings, ...rest } = data;
     void _ignored;
     // The live version, sender pins and launch time are not editable here.
     const config: GraphSequenceConfig = {
       ...rest,
+      onboarding: current.config.onboarding,
       // A live sequence keeps its provider: the pinned mailbox belongs to it.
       provider: current.status === 'draft' ? rest.provider : current.config.provider,
       ownerId: current.config.ownerId,
@@ -102,10 +105,17 @@ export class SequenceGraphService {
       launchedAt: current.config.launchedAt,
       pauseReason: current.config.pauseReason,
     };
+    if (confirmSettings) {
+      // Getting started, step 5: only settings that would really work can be confirmed.
+      const problems = settingsProblems(config, await SequenceService.senders(tenant));
+      if (problems.length) throw new BadRequestError(`Fix these settings first: ${problems.join(' ')}`);
+      config.onboarding = { ...config.onboarding, settingsReviewed: { at: new Date().toISOString(), fingerprint: settingsFingerprint(config) } };
+    }
     await Repo.saveConfig(tenant.workspaceId, id, config, expected);
     // A moved event re-times everyone waiting on an event-relative step: wake them so the
     // runner re-reads the date (it only waits again, it never repeats a finished step).
-    if (current.status !== 'draft' && current.config.event?.date && config.event?.date && current.config.event.date !== config.event.date)
+    // Also when a date is set for the first time: those people were re-checking once a day.
+    if (current.status !== 'draft' && config.event?.date && current.config.event?.date !== config.event.date)
       await Repo.wakeEventWaiters(tenant.workspaceId, id);
     return Repo.get(tenant.workspaceId, id);
   }
@@ -165,7 +175,7 @@ export class SequenceGraphService {
         name: `${sequence.name.slice(0, 110)} (copy)`,
         ownerId: tenant.userId, revision: 1,
         publishedVersion: undefined, senderEmail: undefined, connectionId: undefined, launchedAt: undefined,
-        pauseReason: undefined, archivedFrom: undefined,
+        pauseReason: undefined, archivedFrom: undefined, onboarding: undefined,
       };
       const newId = await Repo.create(tenant, copy);
       await audit(tenant, newId, 'sequence.duplicated');
@@ -218,7 +228,7 @@ export class SequenceGraphService {
     if (!recipient) throw new NotFoundError('Recipient not found');
 
     if (action === 'stop') {
-      await Repo.updateRecipient(ws, recipientId, ['active', 'review', 'paused'], { status: 'stopped', cursor: null, note: 'Stopped by sequence owner' });
+      await Repo.updateRecipient(ws, recipientId, ['active', 'processing', 'review', 'paused'], { status: 'stopped', cursor: null, note: 'Stopped by sequence owner' });
       return null;
     }
     if (recipient.status !== 'review' || !recipient.cursor) throw new BadRequestError('Only recipients that need review can be retried or skipped.');
@@ -342,13 +352,14 @@ export class SequenceGraphService {
     const sequence = await Repo.get(tenant.workspaceId, id);
     if (!sequence) throw new NotFoundError('Sequence not found');
     const { lead, label } = await this.previewLead(tenant, sequence, data.recipient);
-    const graph = sequence.config.graph;
+    // The builder's unsaved graph when sent, so the preview matches what is on screen.
+    const graph = data.graph ?? sequence.config.graph;
     const settings = SequenceGraphSettingsSchema.parse(sequence.config.settings ?? {});
     const link = settings.unsubscribeLink && unsubscribeConfigured() ? '(unsubscribe link)' : null;
 
     if (data.mode === 'email') {
       const node = graph.nodes.find((n) => n.id === data.nodeId && n.type === 'send_email');
-      if (!node) throw new NotFoundError('Save the draft first, then preview this email step.');
+      if (!node) throw new NotFoundError('This email step is no longer in the sequence.');
       const c = node.config as SequenceNodeConfig<'send_email'>;
       const render = (source: { subject: string; body: string }) => {
         const subject = renderTemplate(source.subject, lead, c.fallbacks);
@@ -374,7 +385,7 @@ export class SequenceGraphService {
   static async test(tenant: TenantContext, id: string, input: unknown) {
     const data = parse(TestSendSchema, input);
     const sequence = await this.owned(tenant, id);
-    const preview = await this.preview(tenant, id, { mode: 'email', nodeId: data.nodeId, recipient: data.recipient }) as { variants: Record<string, { subject: string; html: string; text: string; missing: string[] }> };
+    const preview = await this.preview(tenant, id, { mode: 'email', nodeId: data.nodeId, recipient: data.recipient, graph: data.graph }) as { variants: Record<string, { subject: string; html: string; text: string; missing: string[] }> };
     const rendered = preview.variants[data.variant] ?? preview.variants.A;
     if (rendered.missing.length) throw new BadRequestError(`Missing personalization: ${rendered.missing.join(', ')}. Add a fallback first.`);
     await SequenceService.sender(tenant, sequence.config.provider);
@@ -384,7 +395,11 @@ export class SequenceGraphService {
     } else {
       await OutlookIntegrationService.sendRichMessage(tenant, sequence.config.provider, { to: tenant.email, subject, html: rendered.html, replyTo: sequence.config.replyTo || undefined });
     }
-    return { sentTo: tenant.email };
+    // The provider accepted it (that is not proof of delivery). Getting started, step 6.
+    const acceptedAt = new Date().toISOString();
+    await SequenceOnboardingRepository.mark(tenant.workspaceId, id, { testAccepted: { at: acceptedAt, to: tenant.email } })
+      .catch((e) => console.error('[sequences] could not record the accepted test email', e instanceof Error ? e.message : e));
+    return { sentTo: tenant.email, acceptedAt };
   }
 
   // ─── Analytics ─────────────────────────────────────────────────────────────

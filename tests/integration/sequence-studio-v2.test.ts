@@ -112,7 +112,8 @@ describe('templates', () => {
   it.each(SEQUENCE_TEMPLATES.map((t) => [t.id, t] as const))('%s is a valid sequence graph', (_id, template) => {
     const graph = template.graph();
     const result = validateSequenceGraph(graph, { hasEvent: template.needsEvent ? true : undefined });
-    expect(result.errors).toEqual([]);
+    // Structurally complete; the only thing a template may still ask for is the user's own words.
+    expect(result.errors.filter((e) => !/^Replace \[/.test(e.message))).toEqual([]);
     expect(SequenceGraphSchema.safeParse(graph).success).toBe(true);
   });
 
@@ -234,5 +235,36 @@ describe('auto layout', () => {
     const yes = cond.find((e) => e.branch === 'yes')!, no = cond.find((e) => e.branch === 'no')!;
     if (pos[yes.target].y === pos[no.target].y) expect(pos[yes.target].x).toBeLessThan(pos[no.target].x);
     expect(pos.stray.y).toBeGreaterThan(Math.max(...graph.nodes.filter((n) => n.id !== 'stray').map((n) => pos[n.id].y)));
+  });
+});
+
+describe('template placeholders', () => {
+  it('flags bracketed writing prompts but not markdown links', async () => {
+    const { templatePlaceholders } = await import('@/lib/sequences/graph');
+    expect(templatePlaceholders('on **x**: [your value in one line].')).toEqual(['[your value in one line]']);
+    expect(templatePlaceholders('See [your guide](https://x.test) and [Insert case study]')).toEqual(['[Insert case study]']);
+    expect(templatePlaceholders('Hi {{FirstName}}, [1] footnote')).toEqual([]);
+  });
+
+  it('a template cannot be activated until its prompt is replaced', async () => {
+    const { SEQUENCE_TEMPLATES } = await import('@/lib/sequences/templates');
+    const { validateSequenceGraph } = await import('@/lib/sequences/graph');
+    const cold = SEQUENCE_TEMPLATES.find((t) => t.id === 'cold_outreach')!.graph();
+    expect(validateSequenceGraph(cold, {}).errors.some((e) => /Replace \[your value in one line\]/.test(e.message))).toBe(true);
+    const fixed = { ...cold, nodes: cold.nodes.map((n) => n.type === 'send_email' ? { ...n, config: { ...n.config, body: String((n.config as { body: string }).body).replace('[your value in one line]', 'faster customs clearance') } } : n) };
+    expect(validateSequenceGraph(fixed, {}).errors.some((e) => /Replace/.test(e.message))).toBe(false);
+  });
+});
+
+describe('sequence endpoint limits', () => {
+  it('allows five test sends per ten minutes per user, then answers 429 with a wait time', async () => {
+    const { enforceSequenceLimit, resetSequenceLimits } = await import('@/lib/sequences/rate-limit');
+    resetSequenceLimits();
+    const t0 = Date.UTC(2026, 11, 12, 10);
+    for (let i = 0; i < 5; i++) enforceSequenceLimit('test-send', 'u1', t0 + i);
+    expect(() => enforceSequenceLimit('test-send', 'u1', t0 + 10)).toThrow(/Too many test emails. Try again in 10 minutes/);
+    expect(() => enforceSequenceLimit('test-send', 'u2', t0 + 10)).not.toThrow();
+    expect(() => enforceSequenceLimit('test-send', 'u1', t0 + 10 * 60_000 + 1)).not.toThrow();
+    resetSequenceLimits();
   });
 });

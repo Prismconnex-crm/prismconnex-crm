@@ -122,7 +122,7 @@ export function SequenceAnalyticsPanel({ sequenceId, graph }: { sequenceId: stri
                 ] as const).map(([k, v]) => <div key={k}><dt className="text-[12px] text-slate-500">{k}</dt><dd className="text-[18px] font-semibold tabular-nums">{v}</dd></div>)}
               </dl>
               <p className="mt-3 flex gap-1.5 text-[12px] text-slate-500"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Delivery rate is not shown: mail providers only confirm they accepted a message. Bounces come from the Gmail mailbox only. Positive-reply sentiment and link clicks are not tracked.</p>
+                Delivery rate is not shown: mail providers only confirm they accepted a message. Bounces are counted only when a non-delivery report reaches the sending mailbox (Gmail or Outlook). Positive-reply sentiment and link clicks are not tracked.</p>
             </section>
           </div>
 
@@ -131,7 +131,7 @@ export function SequenceAnalyticsPanel({ sequenceId, graph }: { sequenceId: stri
             <DailyBars title="Replies" values={data!.daily.map((d) => d.replies)} days={data!.daily.map((d) => d.day)} />
           </section>
 
-          <section className={`${card} overflow-x-auto p-4`} aria-labelledby="steps-title">
+          <section className={`${card} relative overflow-x-auto p-4`} aria-labelledby="steps-title">
             <h3 id="steps-title" className="mb-2 text-[14px] font-semibold">Step performance</h3>
             {stepRows.length === 0 ? <p className="text-[13px] text-slate-500">No steps ran in this range.</p> : (
               <table className="w-full text-left text-[13px]">
@@ -154,7 +154,7 @@ export function SequenceAnalyticsPanel({ sequenceId, graph }: { sequenceId: stri
           </section>
 
           {data!.variants.some((v) => v.variant === 'B') && (
-            <section className={`${card} overflow-x-auto p-4`} aria-labelledby="ab-title">
+            <section className={`${card} relative overflow-x-auto p-4`} aria-labelledby="ab-title">
               <h3 id="ab-title" className="mb-2 text-[14px] font-semibold">A/B tests</h3>
               <table className="w-full text-left text-[13px]">
                 <thead className="text-[12px] text-slate-500"><tr><th className="py-1.5 pr-3 font-medium">Step</th><th className="pr-3 font-medium">Variant</th><th className="pr-3 font-medium">Sent</th><th className="pr-3 font-medium">Replied</th><th className="font-medium">Reply rate</th></tr></thead>

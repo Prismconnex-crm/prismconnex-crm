@@ -22,6 +22,16 @@ export function unknownVariables(text: string): string[] {
   return Array.from(new Set(Array.from(text.matchAll(VARIABLE), (m) => m[1]).filter((v) => !known.has(v))));
 }
 
+/**
+ * Bracketed writing prompts left in from a template or an AI draft, such as
+ * "[your value in one line]". Markdown links ("[text](https://…)") are not
+ * placeholders. Activation refuses them so a prompt is never mailed to people.
+ */
+const PLACEHOLDER = /\[(?:your|add|insert|replace|enter|todo)\b[^\]\n]{0,80}\](?!\()/gi;
+export function templatePlaceholders(text: string): string[] {
+  return Array.from(new Set(text.match(PLACEHOLDER) ?? []));
+}
+
 export function isEventDelay(config: unknown): config is { mode: 'event'; offsetDays: number; hour: number } {
   return (config as { mode?: string } | null)?.mode === 'event';
 }
@@ -36,6 +46,8 @@ function completeness(graph: { nodes: { id: string; type: string; config: unknow
       if (c.variantB && (!c.variantB.subject?.trim() || !c.variantB.body?.trim())) errors.push({ nodeId: node.id, message: 'Variant B needs a subject and message' });
       const unknown = unknownVariables(`${c.subject ?? ''} ${c.body ?? ''} ${c.variantB?.subject ?? ''} ${c.variantB?.body ?? ''}`);
       if (unknown.length) errors.push({ nodeId: node.id, message: `Unknown variable ${unknown.map((v) => `{{${v}}}`).join(', ')}` });
+      const prompts = templatePlaceholders(`${c.subject ?? ''} ${c.body ?? ''} ${c.variantB?.subject ?? ''} ${c.variantB?.body ?? ''}`);
+      if (prompts.length) errors.push({ nodeId: node.id, message: `Replace ${prompts.join(', ')} with your own words` });
     }
     if ((TASK_NODE_TYPES as readonly string[]).includes(node.type)) {
       if (!c.title?.trim()) errors.push({ nodeId: node.id, message: 'Add a task title' });

@@ -107,7 +107,7 @@ export const SequenceGraphSettingsSchema = z.object({
   exclusive: z.boolean().default(true),
   /** Stop when a meeting with the person appears on the workspace calendar after they enrolled. */
   stopOnMeeting: z.boolean().default(true),
-  /** A detected hard bounce (Gmail only) stops the person; 'suppress' also blocks the address workspace-wide. */
+  /** A detected hard bounce (NDR in the Gmail or Outlook mailbox) stops the person; 'suppress' also blocks the address workspace-wide. */
   bounce: z.enum(['stop', 'suppress']).default('suppress'),
   /** Out-of-office replies: 'stop' treats them as a reply (the safe default); 'continue' keeps following up. */
   autoReplies: z.enum(['stop', 'continue']).default('stop'),
@@ -147,11 +147,29 @@ export const GraphSequenceDraftSchema = z.object({
   settings: SequenceGraphSettingsSchema.default(SequenceGraphSettingsSchema.parse({})),
   recipients: z.array(z.object({ kind: z.enum(['lead', 'contact']), id: z.string().min(1).max(200) })).max(500).default([]),
   expectedRevision: z.number().int().min(0).optional(),
+  /** "Confirm settings" in the builder: records that the owner reviewed these sending settings (onboarding step 5). */
+  confirmSettings: z.boolean().optional(),
 }).refine((value) => value.endHour > value.startHour, 'Sending hours must end after they start');
 export type GraphSequenceDraft = z.infer<typeof GraphSequenceDraftSchema>;
 
 /** Stored in Sequence.config for graph sequences (draft graph + live version pointer). */
-export type GraphSequenceConfig = Omit<GraphSequenceDraft, 'expectedRevision' | 'recipients'> & {
+/**
+ * Getting-started evidence, kept in Sequence.config (no extra table). Written only by the
+ * server when the real thing happened: the owner confirmed valid settings, the provider
+ * accepted a test email, or the owner opened Activity after a step had really run.
+ */
+export type SequenceOnboardingState = {
+  /** The owner chose this sequence to track in the guide (latest choice wins). */
+  selectedAt?: string;
+  /** Fingerprint of the sending settings that were confirmed; a later change asks for a new review. */
+  settingsReviewed?: { at: string; fingerprint: string };
+  /** The mailbox provider accepted a test email (acceptance, not confirmed delivery). */
+  testAccepted?: { at: string; to: string };
+  activityReviewedAt?: string;
+};
+
+export type GraphSequenceConfig = Omit<GraphSequenceDraft, 'expectedRevision' | 'recipients' | 'confirmSettings'> & {
+  onboarding?: SequenceOnboardingState;
   ownerId: string;
   revision: number;
   publishedVersion?: number;
@@ -189,17 +207,23 @@ export const EnrollSchema = z.object({
 });
 
 const Ref = z.object({ kind: z.enum(['lead', 'contact']), id: z.string().min(1).max(200) });
+/**
+ * Optional unsaved draft graph from the builder: previews and test sends are
+ * side-effect free towards prospects, so they may render what is on screen
+ * instead of the last saved draft. Validated like a saved graph.
+ */
+const DraftGraph = SequenceGraphSchema.optional();
 export const PreviewSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('email'), nodeId: z.string().min(1).max(64), recipient: Ref.optional() }),
+  z.object({ mode: z.literal('email'), nodeId: z.string().min(1).max(64), recipient: Ref.optional(), graph: DraftGraph }),
   z.object({
-    mode: z.literal('path'), recipient: Ref.optional(),
+    mode: z.literal('path'), recipient: Ref.optional(), graph: DraftGraph,
     assume: z.object({
       replied: z.boolean().optional(), bounced: z.boolean().optional(), meetingBooked: z.boolean().optional(), autoReplied: z.boolean().optional(),
       lastTask: z.enum(['completed', 'overdue']).optional(),
     }).optional(),
   }),
 ]);
-export const TestSendSchema = z.object({ nodeId: z.string().min(1).max(64), recipient: Ref.optional(), variant: z.enum(['A', 'B']).default('A') });
+export const TestSendSchema = z.object({ nodeId: z.string().min(1).max(64), recipient: Ref.optional(), variant: z.enum(['A', 'B']).default('A'), graph: DraftGraph });
 const csvCell = (max: number) => z.string().trim().max(max).optional();
 export const ProspectImportSchema = z.discriminatedUnion('source', [
   z.object({

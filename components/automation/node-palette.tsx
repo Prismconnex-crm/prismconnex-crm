@@ -12,8 +12,10 @@ type Props = {
   onAdd: (type: string) => void; hasTrigger: boolean; disabled?: boolean;
   /** Another catalogue's steps (sequences); defaults to Automation's. */
   entries?: PaletteEntry[]; groups?: readonly string[]; startGroup?: string; kindFor?: (type: string) => NodeKind;
+  /** Full-width, height-capped strip above the canvas on small screens. */
+  responsive?: boolean;
 };
-export function NodePalette({ onAdd, hasTrigger, disabled, entries: catalogue = PALETTE, groups: groupNames = ['Triggers', 'Logic', 'Actions'], startGroup = 'Triggers', kindFor = kindOf }: Props) {
+export function NodePalette({ onAdd, hasTrigger, disabled, entries: catalogue = PALETTE, groups: groupNames = ['Triggers', 'Logic', 'Actions'], startGroup = 'Triggers', kindFor = kindOf, responsive = false }: Props) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -22,7 +24,7 @@ export function NodePalette({ onAdd, hasTrigger, disabled, entries: catalogue = 
   }, [query, catalogue, groupNames]);
 
   return (
-    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-slate-200 dark:border-[#22304A]" aria-label="Workflow steps">
+    <aside className={`flex shrink-0 flex-col border-slate-200 dark:border-[#22304A] ${responsive ? 'max-h-56 w-full border-b md:h-full md:max-h-none md:w-[240px] md:border-b-0 md:border-r' : 'h-full w-[240px] border-r'}`} aria-label="Workflow steps">
       <div className="border-b border-slate-200 p-3 dark:border-[#22304A]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-slate-400" aria-hidden />

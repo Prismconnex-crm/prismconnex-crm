@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { CheckCircle2, MousePointerClick, Percent, TrendingUp, UserPlus, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasPermission, Role } from "@/lib/rbac/authorize";
-import type { LeadDTO } from "@/models/lead";
+import type { LeadCompanyResultDTO, LeadDTO } from "@/models/lead";
 import type { WorkspaceMemberDTO } from "@/models/workspace-member";
 import { EmptyState, Skeleton, StatusMessage, useAutoClearedStatus } from "@/components/crm/profile/profile-ui";
 import { leadApi } from "@/components/leads/lead-api";
@@ -13,7 +13,8 @@ import { useLeads } from "@/components/leads/use-leads";
 import { LeadList } from "@/components/leads/lead-list";
 import { LeadPipeline } from "@/components/leads/lead-pipeline";
 import { LeadDetailPanel, type LeadPermissions } from "@/components/leads/lead-detail-panel";
-import { LeadFormDialog } from "@/components/leads/lead-form-dialog";
+import { LeadFormDialog, type LeadCompanyPrefill } from "@/components/leads/lead-form-dialog";
+import { COMPANY_SEARCH_MIN_CHARS, LeadSearchDropdown } from "@/components/leads/lead-search-dropdown";
 import { LeadConvertDialog } from "@/components/leads/lead-convert-dialog";
 
 /** Below this width the detail panel stacks under the list (see the xl grid). */
@@ -74,6 +75,7 @@ export function LeadsSection() {
     const [refreshKey, setRefreshKey] = useState(0);
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<LeadDTO | null>(null);
+    const [prefill, setPrefill] = useState<LeadCompanyPrefill | null>(null);
     const [converting, setConverting] = useState<LeadDTO | null>(null);
     const [notice, setNotice] = useAutoClearedStatus();
     const detailRef = useRef<HTMLDivElement>(null);
@@ -113,11 +115,28 @@ export function LeadsSection() {
 
     const openCreate = () => {
         setEditing(null);
+        setPrefill(null);
+        setFormOpen(true);
+    };
+
+    const openFromCompany = (company: LeadCompanyResultDTO, contactId: string | null) => {
+        setEditing(null);
+        setPrefill({ company, contactId });
         setFormOpen(true);
     };
 
     const handleSaved = (lead: LeadDTO, mode: "create" | "edit") => {
-        if (mode === "create") {
+        if (mode === "create" && lead.source === "COMPANIES") {
+            setSelectedId(lead.id);
+            setPrefill(null);
+            setNotice({ kind: "success", message: `${lead.fullName} added as a lead from ${lead.companyName ?? "Companies"}.` });
+            // Clear the company search so the new lead is visible in the list;
+            // the filter change reloads the list, pipeline and totals.
+            if (leads.filters.q) {
+                leads.updateFilters({ q: "" });
+                return;
+            }
+        } else if (mode === "create") {
             setSelectedId(lead.id);
             setNotice({ kind: "success", message: `${lead.fullName} added.` });
         } else {
@@ -249,6 +268,23 @@ export function LeadsSection() {
                         nextCursor={leads.nextCursor}
                         loadingMore={leads.loadingMore}
                         onLoadMore={() => void leads.loadMore()}
+                        searchMinChars={COMPANY_SEARCH_MIN_CHARS}
+                        renderSearchResults={(close) => (
+                            <LeadSearchDropdown
+                                query={leads.filters.q}
+                                leads={leads.items}
+                                leadsReady={leads.phase === "ready"}
+                                canCreate={permissions.canEdit}
+                                onSelectLead={(id) => {
+                                    close();
+                                    select(id);
+                                }}
+                                onAddCompany={(company, contactId) => {
+                                    close();
+                                    openFromCompany(company, contactId);
+                                }}
+                            />
+                        )}
                     />
                 </motion.div>
 
@@ -263,6 +299,7 @@ export function LeadsSection() {
                             onChanged={handleChanged}
                             onDeleted={handleDeleted}
                             onEdit={(lead) => {
+                                setPrefill(null);
                                 setEditing(lead);
                                 setFormOpen(true);
                             }}
@@ -283,6 +320,7 @@ export function LeadsSection() {
                 members={members}
                 currentUserId={me?.userId ?? null}
                 onSaved={handleSaved}
+                prefill={editing ? null : prefill}
             />
             <LeadConvertDialog
                 lead={converting}

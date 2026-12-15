@@ -29,7 +29,7 @@ const TASK_HELP: Record<string, string> = {
   internal_task: 'A follow-up task for you or a teammate, e.g. to review the account.',
 };
 
-const FIELD_HELP = 'Replied, Bounced and Out-of-office read the sending mailbox (bounces: Gmail only; Outlook is never treated as bounced). Meeting booked checks the connected calendar for an event with this person. Last task is the outcome of the most recent waiting task. Unknown data never counts as yes.';
+const FIELD_HELP = 'Replied, Bounced and Out-of-office read the sending mailbox (bounces: a non-delivery report for this address in the sending mailbox, Gmail or Outlook). Meeting booked checks the connected calendar for an event with this person. Last task is the outcome of the most recent waiting task. Unknown data never counts as yes.';
 
 export function SequenceNodeInspector({ node, readOnly, members, hasEvent, onChange, onDelete, onClose, onDuplicate, onPreview }: Props) {
   const c = node.config as Record<string, unknown>;
@@ -38,7 +38,7 @@ export function SequenceNodeInspector({ node, readOnly, members, hasEvent, onCha
   const isTask = (TASK_NODE_TYPES as readonly string[]).includes(node.type);
 
   return (
-    <aside className="flex w-[360px] shrink-0 flex-col border-l border-slate-200 dark:border-[#22304A]" aria-label="Step settings">
+    <aside className="flex w-full shrink-0 flex-col border-t border-slate-200 md:w-[360px] md:border-l md:border-t-0 dark:border-[#22304A]" aria-label="Step settings">
       <div className="flex items-center gap-2 border-b border-slate-200 p-3 dark:border-[#22304A]">
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: style.dot }} aria-hidden />
         <h3 className="flex-1 text-[14px] font-semibold text-slate-800 dark:text-slate-100">{sequenceLabelOf(node.type)}</h3>

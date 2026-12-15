@@ -7,7 +7,8 @@ import { z } from "zod";
 export const LEAD_STATUSES = ["NEW", "CONTACTED", "QUALIFIED", "NURTURING", "CONVERTED", "LOST"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
-export const LEAD_SOURCES = ["MANUAL", "EVENT", "IMPORT", "REFERRAL", "WEBSITE", "DISCOVERY", "OTHER"] as const;
+/** COMPANIES = added from the Companies module search on the Leads page. */
+export const LEAD_SOURCES = ["MANUAL", "EVENT", "IMPORT", "REFERRAL", "WEBSITE", "DISCOVERY", "COMPANIES", "OTHER"] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
 /**
@@ -95,11 +96,19 @@ export const LeadListQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
+/** Query string for GET /api/leads/company-search. */
+export const LeadCompanySearchQuerySchema = z.object({
+    q: z.string().trim().min(2, "Type at least 2 characters").max(100),
+    limit: z.coerce.number().int().min(1).max(20).default(8),
+    offset: z.coerce.number().int().min(0).max(200).default(0),
+});
+
 export type CreateLeadDTO = z.infer<typeof CreateLeadSchema>;
 export type UpdateLeadDTO = z.infer<typeof UpdateLeadSchema>;
 export type ConvertLeadToDealDTO = z.infer<typeof ConvertLeadToDealSchema>;
 export type LeadNoteInput = z.infer<typeof LeadNoteSchema>;
 export type LeadListQuery = z.infer<typeof LeadListQuerySchema>;
+export type LeadCompanySearchQuery = z.infer<typeof LeadCompanySearchQuerySchema>;
 
 // ─── Response shapes (what the API returns, dates as ISO strings) ──────────
 
@@ -143,4 +152,38 @@ export type LeadListDTO = {
     items: LeadDTO[];
     nextCursor: string | null;
     stats: LeadStatsDTO;
+};
+
+// ─── Company search on the Leads page ──────────────────────────────────────
+
+/** A stored contact person of a Companies-module company. */
+export type LeadCompanyContactDTO = {
+    id: string;
+    fullName: string;
+    jobTitle: string | null;
+    email: string | null;
+    phone: string | null;
+    /** Set when this person is already a lead in the workspace. */
+    existingLead: LeadPersonRef | null;
+};
+
+export type LeadCompanyResultDTO = {
+    id: string;
+    name: string;
+    domain: string | null;
+    website: string | null;
+    industry: string | null;
+    location: string | null;
+    email: string | null;
+    phone: string | null;
+    /** Which part of the record matched, e.g. "Industry" or "Contact: Jane Doe". */
+    matchedOn: string;
+    contacts: LeadCompanyContactDTO[];
+    /** Leads in this workspace whose company name is this company. */
+    existingLeads: LeadPersonRef[];
+};
+
+export type LeadCompanySearchDTO = {
+    items: LeadCompanyResultDTO[];
+    hasMore: boolean;
 };

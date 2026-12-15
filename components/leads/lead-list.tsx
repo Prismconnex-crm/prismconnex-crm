@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef, useState, type ReactNode } from "react";
 import { AlertCircle, Loader2, Search, UserPlus, Users } from "lucide-react";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { LeadDTO } from "@/models/lead";
 import type { WorkspaceMemberDTO } from "@/models/workspace-member";
@@ -69,6 +71,14 @@ type Props = {
     nextCursor: string | null;
     loadingMore: boolean;
     onLoadMore: () => void;
+    /**
+     * Results shown under the search box while typing (matching leads and
+     * Companies-module companies). Rendered in a portal so the card's
+     * overflow-hidden cannot clip it.
+     */
+    renderSearchResults?: (close: () => void) => ReactNode;
+    /** Characters needed before the results open. */
+    searchMinChars?: number;
 };
 
 export function LeadList({
@@ -88,7 +98,15 @@ export function LeadList({
     nextCursor,
     loadingMore,
     onLoadMore,
+    renderSearchResults,
+    searchMinChars = 2,
 }: Props) {
+    const [focused, setFocused] = useState(false);
+    const [dismissed, setDismissed] = useState(false);
+    const anchorRef = useRef<HTMLDivElement>(null);
+    const resultsOpen = Boolean(renderSearchResults) && focused && !dismissed && filters.q.trim().length >= searchMinChars;
+    const closeResults = () => setDismissed(true);
+
     return (
         <div>
             <div className="flex items-center gap-2 mb-2">
@@ -103,17 +121,59 @@ export function LeadList({
             <div className="rounded-xl border dark:border-white/[0.06] border-slate-200 dark:bg-[#0B1220] bg-white shadow-sm flex flex-col overflow-hidden">
                 {/* Filter bar */}
                 <div className="p-3 border-b dark:border-white/[0.06] border-slate-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3 dark:bg-[#070B14] bg-slate-50">
-                    <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400 dark:text-[#9CA3AF]" aria-hidden="true" />
-                        <input
-                            type="search"
-                            value={filters.q}
-                            onChange={(event) => onFiltersChange({ q: event.target.value })}
-                            placeholder="Search name, email or company..."
-                            aria-label="Search leads"
-                            className="w-full h-8 rounded-md border dark:border-white/[0.06] border-slate-200 dark:bg-[#0B1220] bg-white pl-8 pr-3 text-[10.5px] font-medium dark:text-white text-slate-900 placeholder:text-slate-400 focus:border-indigo-500/50 focus:outline-none transition-all shadow-inner"
-                        />
-                    </div>
+                    <Popover open={resultsOpen} onOpenChange={(open) => { if (!open) closeResults(); }}>
+                        <PopoverAnchor asChild>
+                            <div ref={anchorRef} className="relative flex-1 min-w-0 sm:min-w-[200px]">
+                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400 dark:text-[#9CA3AF]" aria-hidden="true" />
+                                <input
+                                    type="search"
+                                    value={filters.q}
+                                    onChange={(event) => {
+                                        onFiltersChange({ q: event.target.value });
+                                        setDismissed(false);
+                                    }}
+                                    onFocus={() => {
+                                        setFocused(true);
+                                        setDismissed(false);
+                                    }}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Escape" && resultsOpen) {
+                                            event.preventDefault();
+                                            closeResults();
+                                        }
+                                    }}
+                                    placeholder="Search name, email or company..."
+                                    aria-label="Search leads"
+                                    role="combobox"
+                                    aria-expanded={resultsOpen}
+                                    aria-controls={resultsOpen ? "lead-search-results" : undefined}
+                                    aria-haspopup="dialog"
+                                    autoComplete="off"
+                                    className="w-full h-8 rounded-md border dark:border-white/[0.06] border-slate-200 dark:bg-[#0B1220] bg-white pl-8 pr-3 text-[10.5px] font-medium dark:text-white text-slate-900 placeholder:text-slate-400 focus:border-indigo-500/50 focus:outline-none transition-all shadow-inner"
+                                />
+                            </div>
+                        </PopoverAnchor>
+                        {renderSearchResults ? (
+                            <PopoverContent
+                                id="lead-search-results"
+                                role="dialog"
+                                aria-label="Search results"
+                                align="start"
+                                sideOffset={6}
+                                collisionPadding={8}
+                                // Typing continues in the input; the panel must never steal focus.
+                                onOpenAutoFocus={(event) => event.preventDefault()}
+                                onCloseAutoFocus={(event) => event.preventDefault()}
+                                onInteractOutside={(event) => {
+                                    if (anchorRef.current?.contains(event.target as Node)) event.preventDefault();
+                                    else setFocused(false);
+                                }}
+                                className="w-[max(var(--radix-popover-trigger-width),min(440px,calc(100vw-1.5rem)))] max-w-[calc(100vw-1.5rem)] rounded-xl p-0"
+                            >
+                                {renderSearchResults(closeResults)}
+                            </PopoverContent>
+                        ) : null}
+                    </Popover>
                     <div className="grid grid-cols-2 gap-2 sm:flex">
                         <select
                             value={filters.status}

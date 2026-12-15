@@ -32,15 +32,21 @@ export function CreateSequenceDialog({ open, onClose, aiAvailable, onCreate, onS
   // Event
   const [eventQuery, setEventQuery] = useState('');
   const [events, setEvents] = useState<EventOption[]>([]);
+  const [eventsState, setEventsState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [event, setEvent] = useState<SequenceEvent | null>(null);
   const [plan, setPlan] = useState<EventTouch[]>(DEFAULT_EVENT_PLAN);
+  // An event template (exhibitor outreach, pre/post event) picks its event here, not later in Settings.
+  const [pendingTemplate, setPendingTemplate] = useState<(typeof SEQUENCE_TEMPLATES)[number] | null>(null);
 
-  useEffect(() => { if (open) { setView('menu'); setError(''); setBusy(false); } }, [open]);
+  useEffect(() => { if (open) { setView('menu'); setError(''); setBusy(false); setPendingTemplate(null); } }, [open]);
   useEffect(() => {
     if (view !== 'event' || event) return;
     const controller = new AbortController();
+    setEventsState('loading');
     const timer = setTimeout(() => {
-      request<{ events: EventOption[] }>(`/api/sequences/sources/events?q=${encodeURIComponent(eventQuery)}`, { signal: controller.signal }).then((r) => setEvents(r.events)).catch(() => undefined);
+      request<{ events: EventOption[] }>(`/api/sequences/sources/events?q=${encodeURIComponent(eventQuery)}`, { signal: controller.signal })
+        .then((r) => { setEvents(r.events); setEventsState('ready'); })
+        .catch(() => { if (!controller.signal.aborted) setEventsState('error'); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [view, eventQuery, event]);
@@ -66,8 +72,8 @@ export function CreateSequenceDialog({ open, onClose, aiAvailable, onCreate, onS
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto bg-white text-slate-800 dark:bg-[#111B2E] dark:text-slate-100">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[16px]">
-            {view !== 'menu' && <button type="button" className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => { setView('menu'); setError(''); }} aria-label="Back"><ArrowLeft className="h-4 w-4" /></button>}
-            {{ menu: 'New sequence', templates: 'Start from a template', ai: 'Generate with AI', event: 'Event-based sequence' }[view]}
+            {view !== 'menu' && <button type="button" className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => { setView(pendingTemplate ? 'templates' : 'menu'); setPendingTemplate(null); setError(''); }} aria-label="Back"><ArrowLeft className="h-4 w-4" /></button>}
+            {view === 'event' && pendingTemplate ? `${pendingTemplate.name}: choose the event` : { menu: 'New sequence', templates: 'Start from a template', ai: 'Generate with AI', event: 'Event-based sequence' }[view]}
           </DialogTitle>
           <DialogDescription className="text-[13px] text-slate-500">
             {view === 'menu' ? 'Every option creates a draft you can edit before anything is sent.' : view === 'ai' ? 'Claude writes a draft from your brief. You review every email before activating.' : view === 'event' ? 'Touches are timed relative to the event date, in the sequence timezone.' : 'Each template is a complete, editable conditional flow.'}
@@ -98,9 +104,10 @@ export function CreateSequenceDialog({ open, onClose, aiAvailable, onCreate, onS
         {view === 'templates' && (
           <div className="grid gap-2 sm:grid-cols-2">
             {SEQUENCE_TEMPLATES.map((t) => (
-              <button key={t.id} type="button" className={choice} disabled={busy} onClick={() => void create({ graph: t.graph(), name: t.name })}>
+              <button key={t.id} type="button" className={choice} disabled={busy}
+                onClick={() => { if (t.needsEvent) { setPendingTemplate(t); setView('event'); } else void create({ graph: t.graph(), name: t.name }); }}>
                 <GitBranch className="mt-0.5 h-5 w-5 shrink-0 text-indigo-500" />
-                <span><b className="block text-[14px]">{t.name}</b><span className="text-[12px] text-slate-500">{t.description}{t.needsEvent ? ' Choose the event in Settings.' : ''}</span></span>
+                <span><b className="block text-[14px]">{t.name}</b><span className="text-[12px] text-slate-500">{t.description.replace(/\s*Choose the event in Settings\.?/, '')}{t.needsEvent ? ' You choose the event next.' : ''}</span></span>
               </button>
             ))}
           </div>
@@ -142,7 +149,9 @@ export function CreateSequenceDialog({ open, onClose, aiAvailable, onCreate, onS
                       <span className="block truncate font-medium">{ev.name}</span><span className="text-[12px] text-slate-500">{ev.displayDate}{ev.exact ? '' : ' (month only, confirm the date)'} · {[ev.city, ev.country].filter(Boolean).join(', ')}</span>
                     </button></li>
                   ))}
-                  {events.length === 0 && <li className="px-3 py-2 text-[12px] text-slate-500">No upcoming events match. You can also pick “Start from scratch” and add event waits later.</li>}
+                  {eventsState === 'loading' && events.length === 0 && <li className="flex items-center gap-2 px-3 py-2 text-[12px] text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching events…</li>}
+                  {eventsState === 'error' && <li role="alert" className="px-3 py-2 text-[12px] text-red-600 dark:text-red-400">Events could not be loaded. Check your connection and type again to retry.</li>}
+                  {eventsState === 'ready' && events.length === 0 && <li className="px-3 py-2 text-[12px] text-slate-500">No upcoming events match. You can also pick “Start from scratch” and add event waits later.</li>}
                 </ul>
               </>
             ) : (
@@ -151,7 +160,7 @@ export function CreateSequenceDialog({ open, onClose, aiAvailable, onCreate, onS
                 <Field title="Event start date"><input type="date" className={input} value={event.date} onChange={(e) => e.target.value && setEvent({ ...event, date: e.target.value })} /></Field>
               </div>
             )}
-            <div>
+            {!pendingTemplate && <div>
               <p className="mb-1 text-[12px] font-medium text-slate-600 dark:text-slate-400">Touches</p>
               <ul className="space-y-1">
                 {sortedPlan.map((touch) => {
@@ -171,12 +180,17 @@ export function CreateSequenceDialog({ open, onClose, aiAvailable, onCreate, onS
               </ul>
               <button type="button" className={`${button} mt-2`} disabled={plan.length >= 10} onClick={() => setPlan([...plan, { offsetDays: 5, channel: 'email' }])}><Plus className="h-4 w-4" /> Add touch</button>
               <p className="mt-2 text-[12px] text-slate-500">Each touch waits until that day (at 9:00) and stops if the person has replied. People enrolled after a touch&apos;s day skip it and continue. Email text is pre-written for each stage; edit it in the builder.</p>
-            </div>
+            </div>}
+            {pendingTemplate && <p className="text-[12px] text-slate-500">{pendingTemplate.description.replace(/\s*Choose the event in Settings\.?/, '')} Its waits count from this date in the sequence timezone, and you can change the date later in Settings.</p>}
             <div className="flex justify-end">
-              <button type="button" className={primary} disabled={busy || !event || new Set(plan.map((t) => t.offsetDays)).size !== plan.length}
-                title={new Set(plan.map((t) => t.offsetDays)).size !== plan.length ? 'Two touches share the same day' : undefined}
-                onClick={() => event && void create({ graph: eventPlanGraph(sortedPlan), name: `${event.name.slice(0, 90)} outreach`, event })}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />} Create event sequence
+              <button type="button" className={primary} disabled={busy || !event || (!pendingTemplate && new Set(plan.map((t) => t.offsetDays)).size !== plan.length)}
+                title={!pendingTemplate && new Set(plan.map((t) => t.offsetDays)).size !== plan.length ? 'Two touches share the same day' : undefined}
+                onClick={() => {
+                  if (!event) return;
+                  if (pendingTemplate) void create({ graph: pendingTemplate.graph(), name: `${pendingTemplate.name}: ${event.name}`.slice(0, 120), event });
+                  else void create({ graph: eventPlanGraph(sortedPlan), name: `${event.name.slice(0, 90)} outreach`, event });
+                }}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />} {pendingTemplate ? 'Create from template' : 'Create event sequence'}
               </button>
             </div>
           </div>

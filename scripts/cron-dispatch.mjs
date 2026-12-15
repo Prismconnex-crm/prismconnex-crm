@@ -2,11 +2,16 @@
 // Local scheduler: POSTs the protected dispatch endpoints once a minute while
 // the app is running (there is no hosted cron in local/dev setups).
 //
-//   npm run cron:dispatch                   # sequences only
-//   npm run cron:dispatch -- --notifications  # also /api/notifications/dispatch
-//   npm run cron:dispatch -- --automations   # also /api/automations/dispatch
-//   npm run cron:dispatch -- --automations-only # automation notifications only
-//   npm run cron:dispatch -- --once          # single tick, then exit
+//   npm run cron:dispatch                       # sequences + automations (default)
+//   npm run cron:dispatch -- --notifications    # also /api/notifications/dispatch
+//   npm run cron:dispatch -- --sequences-only   # /api/sequences/dispatch only
+//   npm run cron:dispatch -- --automations-only # /api/automations/dispatch only
+//   npm run cron:dispatch -- --once             # single tick, then exit
+//
+// Both run by default because they depend on each other: a sequence reply,
+// meeting or completion only *queues* Automation runs, and Automation's
+// "enroll in sequence" only queues sequence recipients. (--automations is
+// accepted for older instructions and changes nothing.)
 //
 // Env (.env): CRON_SECRET (required), DISPATCH_BASE_URL or APP_URL
 // (default http://localhost:3000). Ticks never overlap: the next one starts
@@ -24,9 +29,10 @@ const TIMEOUT_MS = 130_000; // dispatch routes allow up to 120 s
 const args = new Set(process.argv.slice(2));
 const secret = process.env.CRON_SECRET?.trim();
 const base = (process.env.DISPATCH_BASE_URL || process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
-const paths = args.has('--automations-only') ? ['/api/automations/dispatch'] : ['/api/sequences/dispatch'];
+const paths = args.has('--automations-only') ? ['/api/automations/dispatch']
+  : args.has('--sequences-only') ? ['/api/sequences/dispatch']
+    : ['/api/sequences/dispatch', '/api/automations/dispatch'];
 if (args.has('--notifications')) paths.push('/api/notifications/dispatch');
-if (args.has('--automations') && !paths.includes('/api/automations/dispatch')) paths.push('/api/automations/dispatch');
 
 if (!secret) {
   console.error('[cron] CRON_SECRET is not set in .env — aborting.');

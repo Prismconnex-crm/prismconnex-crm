@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowLeft, Copy, GitBranch, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Copy, GitBranch, Loader2, Mail, Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { linearToGraph } from '@/lib/sequences/graph';
 import type { SequenceGraph } from '@/models/sequence-graph';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { SequenceSetup, type SequenceSetupStatus } from '@/components/sequences/sequence-setup';
+import { useUnsavedChangesGuard } from '@/components/sequences/use-unsaved-changes-guard';
+import type { OnboardingView } from '@/lib/sequences/onboarding';
 import { SequenceDashboard, type Overview, type SequenceRow } from '@/components/sequences/sequence-dashboard';
 import { CreateSequenceDialog, type CreateRequest } from '@/components/sequences/create-sequence-dialog';
 import type {
@@ -92,10 +94,14 @@ export function SequenceSection() {
   const [preview, setPreview] = useState<Preview | null>(null),
     [previewIndex, setPreviewIndex] = useState(0),
     [reviewLaunch, setReviewLaunch] = useState(false);
+  // Where the builder opens when a getting-started or help-center button opened it.
+  const [graphView, setGraphView] = useState<OnboardingView | undefined>(undefined);
   const [graphId, setGraphId] = useState<string | null>(null),
     [chooser, setChooser] = useState(false);
   // The classic step-by-step editor is open (a saved linear sequence, or a new one).
   const [linearOpen, setLinearOpen] = useState(false);
+  // While an existing classic sequence loads, show a loader instead of the blank draft form.
+  const [openingLinear, setOpeningLinear] = useState(false);
   const [overview, setOverview] = useState<Overview | null>(null),
     [reloadKey, setReloadKey] = useState(0);
   const onOverview = useCallback((o: Overview) => setOverview(o), []);
@@ -151,14 +157,7 @@ export function SequenceSection() {
       controller.abort();
     };
   }, [search]);
-  useEffect(() => {
-    if (!dirty) return;
-    const handler = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+  useUnsavedChangesGuard(dirty);
   function change(patch: Partial<SequenceDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
     setDirty(true);
@@ -225,12 +224,13 @@ export function SequenceSection() {
         graph, recipients: from?.recipients ?? [], ...(event ? { event, eventName: event.name } : {}),
       }),
     });
+    // Open the new draft at once; the legacy index refresh is slow and only feeds the classic editor.
     setChooser(false);
-    await refreshIndex();
     setDetail(null);
     setDirty(false);
     setLinearOpen(false);
-    setGraphId(created.id);
+    setGraphView(undefined); setGraphId(created.id);
+    void refreshIndex().catch(() => undefined);
     if (from) setNotice('Created a conditional copy. The original simple sequence is unchanged.');
   }
   async function deleteSequence() {
@@ -252,7 +252,8 @@ export function SequenceSection() {
     <div className="min-h-full space-y-5 bg-slate-50/50 p-4 text-slate-900 dark:bg-[#0a0e1a] dark:text-slate-100 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          {(graphId || linearOpen) && (
+          {/* The graph editor has its own back button in its toolbar. */}
+          {linearOpen && (
             <button className={button} aria-label="Back to all sequences" disabled={busy}
               onClick={() => { if (!discardOkay()) return; setGraphId(null); setLinearOpen(false); setDetail(null); setDraft(blank()); setDirty(false); setTab('Overview'); setReloadKey((k) => k + 1); }}>
               <ArrowLeft size={16} />
@@ -298,7 +299,7 @@ export function SequenceSection() {
           {notice} <button className="ml-2 underline" onClick={() => setNotice('')}>Dismiss</button>
         </div>
       )}
-      {linearOpen && <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />}
+      {linearOpen && !openingLinear && <SequenceSetup draft={draft} saved={Boolean(detail) && !dirty} editable={editable && !busy} databaseReady={Boolean(index)} onSelect={provider => change({ provider })} onStatus={syncSetup} />}
       {linearOpen && index && !index.dispatcherEnabled && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
           Scheduled sending is not enabled yet. You can save drafts, preview messages, and send a
@@ -310,27 +311,37 @@ export function SequenceSection() {
         <SequenceDashboard
           reloadKey={reloadKey} onLoaded={onOverview} notify={notifyFromDashboard}
           onCreate={() => setChooser(true)}
+          onOnboarding={(action) => {
+            setError(''); setNotice('');
+            if (action.kind === 'integrations') window.location.assign('/app/integrations?category=email&from=sequences');
+            else if (action.kind === 'create') setChooser(true);
+            else { setDetail(null); setDirty(false); setGraphView(action.view); setGraphId(action.sequenceId); }
+          }}
           onOpen={(row: SequenceRow) => {
             setError(''); setNotice('');
-            if (row.mode === 'graph') { setDetail(null); setDirty(false); setGraphId(row.id); }
-            else { setGraphId(null); setLinearOpen(true); void run(() => load(row.id)); }
+            if (row.mode === 'graph') { setDetail(null); setDirty(false); setGraphView(undefined); setGraphId(row.id); }
+            else { setGraphId(null); setLinearOpen(true); setOpeningLinear(true); void run(async () => { try { await load(row.id); } catch (e) { setLinearOpen(false); throw e; } finally { setOpeningLinear(false); } }); }
           }}
         />
       )}
       <div className={graphId || linearOpen ? 'block' : 'hidden'}>
         {graphId ? (
-          <main className="min-w-0">
+          <div className="min-w-0">
             <SequenceGraphEditor
-              key={graphId} id={graphId} senders={overview?.senders ?? index?.senders ?? []}
+              key={graphId} id={graphId} initialView={graphView} senders={overview?.senders ?? index?.senders ?? []}
               dispatcherEnabled={Boolean(overview?.dispatcherEnabled ?? index?.dispatcherEnabled)}
               unsubscribeConfigured={Boolean(overview?.unsubscribeConfigured)}
-              onBack={() => { setGraphId(null); setDraft(blank()); setTab('Overview'); setReloadKey((k) => k + 1); }}
+              onBack={() => { setGraphId(null); setDraft(blank()); setTab('Overview'); setNotice(''); setReloadKey((k) => k + 1); }}
               onChanged={() => void refreshIndex().catch(() => undefined)}
-              onOpen={(id) => setGraphId(id)}
+              onOpen={(id) => { setGraphView(undefined); setGraphId(id); }}
             />
-          </main>
+          </div>
+        ) : linearOpen && openingLinear ? (
+        <div className={`${panel} flex items-center gap-2 text-sm text-slate-500`} role="status" aria-busy="true">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading sequence…
+        </div>
         ) : linearOpen ? (
-        <main className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className={panel}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -851,7 +862,7 @@ export function SequenceSection() {
               </p>
             </div>
           )}
-        </main>
+        </div>
         ) : null}
       </div>
       {preview && (

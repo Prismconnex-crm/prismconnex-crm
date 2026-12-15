@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, CheckCircle2, Copy, Eye, History, Loader2, Pause, Play, Save, Settings2, Trash2 } from 'lucide-react';
 import type { GraphLike, GraphNodeLike } from '@/lib/automation/graph';
 import { validateSequenceGraph } from '@/lib/sequences/graph';
@@ -20,6 +20,10 @@ import { SequenceRecipientsPanel, type GraphRecipientRow } from './sequence-reci
 import { SequencePreviewDialog } from './sequence-preview-dialog';
 import { SequenceAnalyticsPanel } from './sequence-analytics-panel';
 import { SequenceEventPicker } from './sequence-event-picker';
+import { useUnsavedChangesGuard } from './use-unsaved-changes-guard';
+import { settingsFingerprint, settingsProblems, type OnboardingView } from '@/lib/sequences/onboarding';
+
+const EXECUTED = new Set(['send_email', 'manual_email_task', 'call_task', 'linkedin_task', 'meeting_task', 'internal_task']);
 
 export type GraphDetail = {
   sequence: { id: string; name: string; status: string; config: GraphSequenceConfig };
@@ -47,9 +51,11 @@ type Tab = 'Builder' | 'Recipients' | 'Activity' | 'Analytics';
 type Props = {
   id: string; senders: SenderOption[]; dispatcherEnabled: boolean; unsubscribeConfigured: boolean;
   onBack: () => void; onChanged: () => void; onOpen: (id: string) => void;
+  /** Opened from the getting-started guide or help center: where to land. */
+  initialView?: OnboardingView;
 };
 
-export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscribeConfigured, onBack, onChanged, onOpen }: Props) {
+export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscribeConfigured, onBack, onChanged, onOpen, initialView }: Props) {
   const [detail, setDetail] = useState<GraphDetail | null>(null);
   const [config, setConfig] = useState<GraphSequenceConfig | null>(null);
   const [graph, setGraph] = useState<SequenceGraph | null>(null);
@@ -62,7 +68,11 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
   const [showSettings, setShowSettings] = useState(false);
   const [clearSelection, setClearSelection] = useState(0);
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'delete' | 'pause' | 'archive'>(null);
+  const [confirm, setConfirm] = useState<null | 'delete' | 'pause' | 'archive' | 'leave' | 'activate'>(null);
+  const viewApplied = useRef(false);
+  const activityRecorded = useRef(false);
+  // Unsaved edits are kept unless the user agrees to drop them (a page reload is guarded by beforeunload).
+  const leave = () => { if (dirty) setConfirm('leave'); else onBack(); };
   const [previewNode, setPreviewNode] = useState<string | null | undefined>(undefined);
   const [members, setMembers] = useState<Member[]>([]);
 
@@ -88,12 +98,26 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
   const hasEvent = Boolean(config?.event);
   const validate = useCallback((g: GraphLike) => validateSequenceGraph(g as SequenceGraph, { hasEvent }), [hasEvent]);
   const validation = useMemo(() => (graph ? validate(graph) : { valid: false, errors: [] }), [graph, validate]);
+  useUnsavedChangesGuard(dirty);
+
+  // Land where the guide sent the user, once, after the sequence has loaded.
   useEffect(() => {
-    if (!dirty) return;
-    const handler = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+    if (!detail || !initialView || viewApplied.current) return;
+    viewApplied.current = true;
+    if (initialView === 'settings') { setTab('Builder'); setShowSettings(true); }
+    else if (initialView === 'preview') setPreviewNode(null);
+    else if (initialView === 'recipients') setTab('Recipients');
+    else if (initialView === 'activity') setTab('Activity');
+    else if (initialView === 'activate') { if (detail.sequence.status === 'draft') setConfirm('activate'); else setTab('Activity'); }
+  }, [detail, initialView]);
+
+  // Getting started, step 8: the owner looked at Activity after a step really ran (the server re-checks).
+  const executedSteps = detail ? detail.activity.filter((a) => EXECUTED.has(a.nodeType) && (a.status === 'succeeded' || a.status === 'uncertain')).length : 0;
+  useEffect(() => {
+    if (tab !== 'Activity' || !detail?.canManage || executedSteps === 0 || detail.sequence.config.onboarding?.activityReviewedAt || activityRecorded.current) return;
+    activityRecorded.current = true;
+    request('/api/sequences/onboarding', { method: 'POST', body: JSON.stringify({ action: 'activity_reviewed', sequenceId: id }) }).catch(() => { activityRecorded.current = false; });
+  }, [tab, detail, executedSteps, id]);
 
   if (!detail || !config || !graph) {
     return (
@@ -110,14 +134,14 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
   const patch = (p: Partial<GraphSequenceConfig>) => { setConfig({ ...config, ...p }); setDirty(true); };
   const setSettings = (p: Partial<SequenceGraphSettings>) => patch({ settings: { ...config.settings, ...p } });
 
-  async function save(): Promise<GraphSequenceConfig | null> {
-    setBusy('save');
+  async function save(options: { confirmSettings?: boolean } = {}): Promise<GraphSequenceConfig | null> {
+    setBusy(options.confirmSettings ? 'confirm' : 'save');
     try {
       const { ownerId: _o, revision, publishedVersion: _p, senderEmail: _s, connectionId: _c, launchedAt: _l, pauseReason: _r, archivedFrom: _a, ...draft } = config!;
       void _o; void _p; void _s; void _c; void _l; void _r; void _a;
-      await request(`/api/sequences/graph/${id}`, { method: 'PATCH', body: JSON.stringify({ ...draft, graph, recipients: draft.recipients ?? [], expectedRevision: revision }) });
+      await request(`/api/sequences/graph/${id}`, { method: 'PATCH', body: JSON.stringify({ ...draft, graph, recipients: draft.recipients ?? [], expectedRevision: revision, ...(options.confirmSettings ? { confirmSettings: true } : {}) }) });
       const fresh = await load(false);
-      notify(validation.valid ? 'Draft saved' : 'Draft saved. Fix the highlighted steps before activating.');
+      notify(options.confirmSettings ? 'Sending settings confirmed and saved.' : validation.valid ? 'Draft saved' : 'Draft saved. Fix the highlighted steps before activating.');
       onChanged();
       return fresh.sequence.config;
     } catch (e) { notify(e instanceof Error ? e.message : 'Could not save', 'error'); return null; }
@@ -165,8 +189,33 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
   }
 
   const sender = senders.find((s) => s.provider === config.provider);
+  const settingIssues = settingsProblems(config, senders);
+  const settingsConfirmed = Boolean(config.onboarding?.settingsReviewed && config.onboarding.settingsReviewed.fingerprint === settingsFingerprint(config));
+  const chosen = config.recipients?.length ?? 0;
+  const stats = {
+    accepted: detail.activity.filter((a) => a.nodeType === 'send_email' && a.status === 'succeeded').length,
+    uncertain: detail.activity.filter((a) => a.status === 'uncertain').length,
+    failed: detail.activity.filter((a) => a.status === 'failed').length,
+    waiting: detail.recipients.filter((r) => ['active', 'processing'].includes(r.status)).length,
+    replied: detail.recipients.filter((r) => r.status === 'replied').length,
+    completed: detail.recipients.filter((r) => r.status === 'completed').length,
+    review: detail.recipients.filter((r) => r.status === 'review').length,
+  };
   const settingsPanel = (
-    <aside className="w-[330px] shrink-0 space-y-3 overflow-y-auto border-l border-slate-200 p-4 dark:border-[#22304A]" aria-label="Sequence settings">
+    <aside className="w-full shrink-0 space-y-3 overflow-y-auto border-t border-slate-200 p-4 md:w-[330px] md:border-l md:border-t-0 dark:border-[#22304A]" aria-label="Sequence settings">
+      {!readOnly && (
+        <div className={`rounded-lg border p-2.5 text-[12px] ${settingIssues.length ? 'border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10' : settingsConfirmed ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'border-slate-200 dark:border-[#334155]'}`}>
+          <p className="font-medium text-slate-800 dark:text-slate-100">
+            {settingIssues.length ? 'Fix before confirming' : settingsConfirmed ? `Confirmed ${formatDate(config.onboarding!.settingsReviewed!.at)}` : config.onboarding?.settingsReviewed ? 'Changed since you confirmed them' : 'Review these settings, then confirm'}
+          </p>
+          {settingIssues.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-4 text-amber-900 dark:text-amber-200">{settingIssues.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+          {!settingsConfirmed && (
+            <button type="button" className={`${primary} mt-2 !py-1 text-[12px]`} disabled={!!busy || settingIssues.length > 0} onClick={() => void save({ confirmSettings: true })}>
+              {busy === 'confirm' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Confirm settings{dirty ? ' and save' : ''}
+            </button>
+          )}
+        </div>
+      )}
       <h3 className="text-[14px] font-semibold text-slate-800 dark:text-slate-100">Sending</h3>
       <Field title="Mailbox" hint={status === 'draft' ? (sender?.ready ? `Sends from ${sender.email}` : 'Connect this mailbox in Integrations with read and send access.') : `Pinned at launch: ${config.senderEmail ?? '—'}`}>
         <select className={input} disabled={readOnly || status !== 'draft'} value={config.provider} onChange={(e) => patch({ provider: e.target.value as SequenceProvider })}>
@@ -216,7 +265,7 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
           <option value="stop">Treat as a reply (stop)</option><option value="continue">Ignore and keep going</option>
         </select>
       </Field>
-      <Field title="Hard bounces" hint={config.provider === 'gmail' ? 'Found from bounce notices in the Gmail mailbox.' : 'Outlook / Microsoft 365 bounces cannot be read reliably, so they are not acted on.'}>
+      <Field title="Hard bounces" hint={config.provider === 'gmail' ? 'Found from bounce notices (mailer-daemon) in the Gmail mailbox.' : 'Found from non-delivery reports ("Undeliverable: …") in the Outlook / Microsoft 365 mailbox; Microsoft search can lag a few minutes.'}>
         <select className={input} disabled={readOnly} value={config.settings.bounce} onChange={(e) => setSettings({ bounce: e.target.value as 'stop' | 'suppress' })}>
           <option value="suppress">Stop and suppress the address workspace-wide</option><option value="stop">Stop this sequence only</option>
         </select>
@@ -243,7 +292,7 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
   return (
     <div className="space-y-3">
       <div className={`${card} flex flex-wrap items-center gap-2 px-3 py-2`}>
-        <button type="button" className={button} onClick={onBack} aria-label="Back to sequences"><ArrowLeft className="h-4 w-4" /></button>
+        <button type="button" className={button} onClick={leave} aria-label="Back to sequences"><ArrowLeft className="h-4 w-4" /></button>
         <input className={`${input} max-w-[260px] font-semibold`} disabled={readOnly} value={config.name} onChange={(e) => patch({ name: e.target.value })} aria-label="Sequence name" />
         <StatusBadge status={status} />
         {config.publishedVersion && <span className="text-[11px] text-slate-500">v{config.publishedVersion} live</span>}
@@ -259,7 +308,7 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
           {canManage && archived && <button type="button" className={button} disabled={!!busy} onClick={() => act('unarchive')}><ArchiveRestore className="h-4 w-4" /> Unarchive</button>}
           {canManage && !archived && status !== 'draft' && <button type="button" className={button} disabled={!!busy} onClick={() => setConfirm('archive')}><Archive className="h-4 w-4" /> Archive</button>}
           {canManage && !archived && (
-            <button type="button" className={primary} disabled={!!busy || !validation.valid || (status === 'draft' && !dispatcherEnabled)} onClick={() => act(status === 'draft' ? 'activate' : 'publish')}
+            <button type="button" className={primary} disabled={!!busy || !validation.valid || (status === 'draft' && !dispatcherEnabled)} onClick={() => (status === 'draft' ? setConfirm('activate') : void act('publish'))}
               title={!validation.valid ? 'Fix the highlighted problems first' : status === 'draft' && !dispatcherEnabled ? 'The sequence dispatcher is not enabled on the server yet' : undefined}>
               {busy === 'activate' || busy === 'publish' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {status === 'draft' ? 'Activate' : 'Publish changes'}
             </button>
@@ -293,9 +342,9 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
       </nav>
 
       {tab === 'Builder' && (
-        <div className="flex h-[calc(100vh-300px)] min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-[#22304A] dark:bg-[#0E1729]">
+        <div className="flex flex-col rounded-xl md:h-[calc(100vh-300px)] md:min-h-[520px] md:overflow-hidden border border-slate-200 bg-white dark:border-[#22304A] dark:bg-[#0E1729]">
           <FlowCanvas
-            key={canvasKey} catalog={SEQUENCE_CATALOG} initialGraph={graph} readOnly={readOnly} validate={validate}
+            key={canvasKey} catalog={SEQUENCE_CATALOG} initialGraph={graph} readOnly={readOnly} validate={validate} responsive
             onChange={onGraphChange} clearSelection={clearSelection} onSelect={(nodeId) => { if (nodeId) setShowSettings(false); }}
             renderInspector={(args) => <SequenceNodeInspector {...args} readOnly={readOnly} members={members} hasEvent={hasEvent} onPreview={(nodeId) => setPreviewNode(nodeId)} />}
             sidePanel={showSettings ? settingsPanel : null}
@@ -314,6 +363,15 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
 
       {tab === 'Activity' && (
         <div className={card}>
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-t-xl border-b border-slate-100 bg-slate-100 text-center sm:grid-cols-4 lg:grid-cols-7 dark:border-[#22304A] dark:bg-[#22304A]">
+            {([['Emails accepted', stats.accepted], ['Failures', stats.failed], ['Uncertain', stats.uncertain], ['Waiting', stats.waiting], ['Replied', stats.replied], ['Completed', stats.completed], ['Needs review', stats.review]] as const).map(([label, value]) => (
+              <div key={label} className="bg-white px-2 py-2 dark:bg-[#0E1729]">
+                <dt className="text-[11px] text-slate-500">{label}</dt>
+                <dd className="text-[16px] font-semibold tabular-nums text-slate-800 dark:text-slate-100">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="px-3 pt-2 text-[11px] text-slate-500">“Accepted” means the mail provider took the email; delivery is not confirmed. Counts cover the latest 100 steps and 500 recipients.</p>
           {detail.activity.length === 0 ? (
             <p className="p-6 text-center text-[13px] text-slate-500">No activity yet. Steps appear here as recipients move through the sequence.</p>
           ) : (
@@ -337,7 +395,12 @@ export function SequenceGraphEditor({ id, senders, dispatcherEnabled, unsubscrib
       {tab === 'Analytics' && <SequenceAnalyticsPanel sequenceId={id} graph={graph} />}
 
       <SequencePreviewDialog open={previewNode !== undefined} onClose={() => setPreviewNode(undefined)} sequenceId={id} graph={graph}
-        canManage={canManage} initialNodeId={previewNode ?? null} dirty={dirty} onSave={save} />
+        canManage={canManage} initialNodeId={previewNode ?? null} dirty={dirty} />
+      <ConfirmDialog open={confirm === 'activate'} title="Activate and start sending?" confirm="Activate and send"
+        body={`This publishes version ${(config.publishedVersion ?? 0) + 1} and sends REAL emails from ${sender?.email && sender.ready ? sender.email : 'your mailbox'} to ${chosen} chosen recipient${chosen === 1 ? '' : 's'} (suppressed, duplicate and already-enrolled people are skipped), on ${config.weekdays.map((d) => DAYS[d]).join(', ')} between ${config.startHour}:00 and ${config.endHour}:00 ${config.timezone}. Replies stop a person automatically. You can pause at any time.${dirty ? ' Your unsaved changes are saved first.' : ''}`}
+        onConfirm={() => { setConfirm(null); void act('activate'); }} onClose={() => setConfirm(null)} />
+      <ConfirmDialog open={confirm === 'leave'} title="Leave without saving?" destructive confirm="Discard changes"
+        body="Your changes to this sequence have not been saved and will be lost. Choose Cancel, then Save draft, to keep them." onConfirm={() => { setConfirm(null); onBack(); }} onClose={() => setConfirm(null)} />
       <ConfirmDialog open={confirm === 'archive'} title="Archive this sequence?" confirm="Archive"
         body="Everyone still in it is stopped and nothing more is sent. The sequence, its versions and history are kept, and it is hidden from the main list." onConfirm={() => act('archive')} onClose={() => setConfirm(null)} />
       <ConfirmDialog open={confirm === 'pause'} title="Pause this sequence?" confirm="Pause"

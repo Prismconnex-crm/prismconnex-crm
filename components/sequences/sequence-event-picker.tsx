@@ -14,14 +14,17 @@ type EventOption = { slug: string; name: string; startDate: string; city: string
 export function SequenceEventPicker({ value, disabled, onChange }: { value: SequenceEvent | null; disabled: boolean; onChange: (event: SequenceEvent | null) => void }) {
   const [query, setQuery] = useState('');
   const [options, setOptions] = useState<EventOption[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [inexact, setInexact] = useState(false);
 
   useEffect(() => {
     if (value || disabled) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      setState('loading');
       request<{ events: EventOption[] }>(`/api/sequences/sources/events?q=${encodeURIComponent(query)}`, { signal: controller.signal })
-        .then((r) => setOptions(r.events)).catch(() => undefined);
+        .then((r) => { setOptions(r.events); setState('ready'); })
+        .catch(() => { if (!controller.signal.aborted) setState('error'); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, value, disabled]);
@@ -54,7 +57,9 @@ export function SequenceEventPicker({ value, disabled, onChange }: { value: Sequ
               </button>
             </li>
           ))}
-          {options.length === 0 && <li className="px-2 text-[12px] text-slate-500">No upcoming events match.</li>}
+          {state === 'loading' && options.length === 0 && <li className="px-2 text-[12px] text-slate-500">Searching events…</li>}
+          {state === 'error' && <li role="alert" className="px-2 text-[12px] text-red-600 dark:text-red-400">Events could not be loaded. Type again to retry.</li>}
+          {state === 'ready' && options.length === 0 && <li className="px-2 text-[12px] text-slate-500">No upcoming events match.</li>}
         </ul>
       )}
       <p className="text-[11px] text-slate-500">Needed only for waits like “7 days before the event”. Fills {'{{EventName}}'} and {'{{EventDate}}'}.</p>

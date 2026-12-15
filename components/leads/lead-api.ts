@@ -1,5 +1,5 @@
 import { readJsonResponse, type ApiErrorBody } from "@/lib/http/read-json";
-import type { LeadDTO, LeadDetailDTO, LeadListDTO, LeadNoteDTO } from "@/models/lead";
+import type { LeadCompanySearchDTO, LeadDTO, LeadDetailDTO, LeadListDTO, LeadNoteDTO } from "@/models/lead";
 import type { WorkspaceMembersResponse } from "@/models/workspace-member";
 
 /**
@@ -7,12 +7,13 @@ import type { WorkspaceMembersResponse } from "@/models/workspace-member";
  * server's own message (e.g. "The selected owner is not a member of this
  * workspace."), so components can show it verbatim.
  */
-async function request<T>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
+async function request<T>(url: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> {
     const res = await fetch(url, {
         method: init?.method ?? "GET",
         headers: init?.body === undefined ? undefined : { "Content-Type": "application/json" },
         body: init?.body === undefined ? undefined : JSON.stringify(init.body),
         cache: "no-store",
+        signal: init?.signal,
     });
     const data = await readJsonResponse<T & ApiErrorBody>(res);
 
@@ -50,6 +51,11 @@ export const leadApi = {
             if (value) search.set(key, value);
         }
         return request<LeadListDTO>(`/api/leads?${search.toString()}`);
+    },
+    /** Every company in the Companies module, matched on name, contact, email, industry, website, location or phone. */
+    companySearch(q: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}) {
+        const search = new URLSearchParams({ q, limit: String(options.limit ?? 8), offset: String(options.offset ?? 0) });
+        return request<LeadCompanySearchDTO>(`/api/leads/company-search?${search.toString()}`, { signal: options.signal });
     },
     get(id: string) {
         return request<LeadDetailDTO>(`/api/leads/${encodeURIComponent(id)}`);

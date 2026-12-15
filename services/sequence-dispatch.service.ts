@@ -9,6 +9,8 @@ import { SequenceGraphRunner } from '@/services/sequence-graph-runner';
 import { SequenceInsightsRepository } from '@/repositories/sequence-insights.repository';
 
 export const HEARTBEAT = 'sequences';
+/** Finished recipients checked for a late reply per tick (each is one mailbox read). */
+const MAX_REPLY_WATCH = 25;
 
 export class SequenceDispatchService {
   /**
@@ -48,7 +50,14 @@ export class SequenceDispatchService {
       }
       if (Date.now() - started >= budgetMs) break;
     }
-    return { processed, enabled: true };
+    // Leftover time: look for late replies from people who already finished (read-only, never sends).
+    let watched = 0;
+    while (watched < MAX_REPLY_WATCH && Date.now() - started < budgetMs) {
+      const found = await Promise.resolve().then(() => SequenceGraphRunner.watchOne()).then(Boolean, () => false);
+      if (!found) break;
+      watched++;
+    }
+    return { processed, watched, enabled: true };
   }
 
   /** Claims and handles one due recipient; false when nothing is due. */

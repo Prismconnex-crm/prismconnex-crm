@@ -150,12 +150,15 @@ export class SequenceGraphRunner {
       return reply;
     };
     let bounced: boolean | null | undefined;
-    /** Gmail only. Outlook cannot be asked reliably, so its answer is unknown (null), never "bounced". */
+    /** A non-delivery report for this address in the sender's mailbox (Gmail: mailer-daemon; Outlook: NDR search). */
     const readBounce = async () => {
       if (bounced !== undefined) return bounced;
-      if (config.provider !== 'gmail') return (bounced = null);
       if (!emailedBefore && !facts.sent) return (bounced = false);
-      try { bounced = await GmailIntegrationService.bouncedSince(tenant, email, since); }
+      try {
+        bounced = config.provider === 'gmail'
+          ? await GmailIntegrationService.bouncedSince(tenant, email, since)
+          : await OutlookIntegrationService.bouncedSince(tenant, config.provider, email, since);
+      }
       catch { throw new ActionError('Could not check the mailbox for bounces. Nothing was sent.', true); }
       return bounced;
     };
@@ -348,6 +351,51 @@ export class SequenceGraphRunner {
     const patch = await this.patchFor(outcome, key, facts, now);
     await finish(patch);
     await this.afterRun({ workspaceId, sequenceId: sequence.id, sequenceName: sequence.name, ownerId: config.ownerId, recipientId: recipient.id, enrollment: recipient.enrollment, email, lead, kind: recipient.data.kind, settings, patch, stopReason: outcome.stopReason });
+  }
+
+  /**
+   * Reply watch for people who already finished the flow: a reply to the last
+   * email would otherwise never be recorded (replies are read lazily, before
+   * the next step, and a finished recipient has none). Read-only: it never
+   * sends. Counts human replies only; an out-of-office after the end is not one.
+   * Returns false when nobody is due.
+   */
+  static async watchOne(): Promise<boolean> {
+    const claim = await Repo.claimReplyWatch();
+    if (!claim) return false;
+    const { sequence, recipient } = claim;
+    const config = sequence.config;
+    const workspaceId = sequence.workspaceId;
+    const email = recipient.data.email;
+    try {
+      const tenant = await SequenceRepository.ownerTenant(sequence as never);
+      if (!tenant || !hasPermission(tenant.role, Role.SALES_REP)) return true;
+      if (await this.mailboxIssue(tenant, config)) return true;
+      const messages = config.provider === 'gmail'
+        ? await GmailIntegrationService.incomingSince(tenant, email, new Date(recipient.startedAt))
+        : await OutlookIntegrationService.incomingSince(tenant, config.provider, email, new Date(recipient.startedAt));
+      if (!classifyIncoming(messages).replied) return true;
+      const key = { id: recipient.id, workspaceId, enrollment: recipient.enrollment };
+      const context = { ...recipient.context, replied: 'true', outcome: 'replied', repliedAfterCompletion: 'true' };
+      const note = 'Replied after the sequence finished.';
+      if (!(await Repo.markRepliedAfterCompletion(key, note, context))) return true;
+      const pinned = recipient.version ? await Repo.version(workspaceId, sequence.id, recipient.version) : null;
+      const settings = SequenceGraphSettingsSchema.parse(pinned?.settings ?? {});
+      let lead: EngineLead = contactLead(claim);
+      if (recipient.data.kind === 'lead') {
+        const fresh = await AutomationRepository.currentLead(workspaceId, recipient.data.sourceId).catch(() => null);
+        if (fresh) lead = { ...fresh, email };
+      }
+      await this.afterRun({
+        workspaceId, sequenceId: sequence.id, sequenceName: sequence.name, ownerId: config.ownerId, recipientId: recipient.id,
+        enrollment: recipient.enrollment, email, lead, kind: recipient.data.kind, settings,
+        patch: { status: 'replied', cursor: null, note, context },
+      });
+    } catch (error) {
+      // The claim already moved the next check out; a mailbox hiccup just waits for it.
+      console.warn('[sequences] reply watch failed', error instanceof Error ? error.name : 'Error');
+    }
+    return true;
   }
 
   /** Null when the mailbox pinned at launch is still connected with read and send access. */

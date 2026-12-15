@@ -17,7 +17,10 @@ async function call<T>(token: string, url: string, init: RequestInit = {}): Prom
   const text = await res.text().catch(() => "");
   console.error("[outlook] Graph request failed", { status: res.status, path: new URL(url).pathname, body: text.slice(0, 300) });
   if (res.status === 401) throw new CalendarIntegrationError("token_expired", "401 from Graph");
-  if (res.status === 403) throw new CalendarIntegrationError("permission_denied", /throttl|rate limit/i.test(text) ? "rate limited" : "403 from Graph");
+  // Exchange sometimes reports throttling (e.g. ErrorExceededMessageLimit / MailboxConcurrency) as 403;
+  // that is temporary and must not read as a lost mailbox permission.
+  if (res.status === 403 && /throttl|rate limit|ExceededMessageLimit|MailboxConcurrency|ApplicationThrottled/i.test(text)) throw new CalendarIntegrationError("rate_limited", "Microsoft Graph throttled the request");
+  if (res.status === 403) throw new CalendarIntegrationError("permission_denied", "403 from Graph");
   if (res.status === 404) throw new CalendarIntegrationError("not_found", "message not found");
   if (res.status === 429) {
     const header = res.headers.get("Retry-After");
@@ -66,7 +69,37 @@ export async function incomingSince(token: string, email: string, since: Date): 
   if (!Array.isArray(result.value)) throw new CalendarIntegrationError("provider_api_failed");
   return result.value.map((m) => ({ subject: m.subject ?? "", headers: {} }));
 }
-export type OutlookRichSendInput = { to: string; subject: string; html: string; replyTo?: string };
+/**
+ * Non-delivery report subjects Exchange Online / Outlook.com and common remote
+ * MTAs use (Exchange localises the prefix to the mailbox language).
+ */
+export const NDR_SUBJECT = /^\s*(undeliverable|undelivered mail|delivery has failed|delivery status notification \(failure\)|mail delivery failed|returned mail|failure notice|message not delivered|unzustellbar|non remis|no se puede entregar|non recapitabile|onbestelbaar|não é possível entregar|olevererbart|kan ikke leveres)(?![a-z])/i;
+
+type NdrCandidate = { subject?: string; receivedDateTime?: string; from?: { emailAddress?: { address?: string } } };
+/** Pure: a search hit is a bounce of `email` only if it is an NDR received after `since` that the person did not send. */
+export function isBounceReport(message: NdrCandidate, email: string, since: Date): boolean {
+  const received = message.receivedDateTime ? Date.parse(message.receivedDateTime) : NaN;
+  if (!Number.isFinite(received) || received < since.getTime()) return false;
+  if ((message.from?.emailAddress?.address ?? "").toLowerCase() === email.toLowerCase()) return false;
+  return NDR_SUBJECT.test(message.subject ?? "");
+}
+
+/**
+ * Whether a non-delivery report for `email` reached the mailbox since `since`.
+ * Graph cannot combine $search with $filter on messages, so this searches the
+ * address (from/subject/body, newest first) and checks each hit in code. Search
+ * is eventually consistent: a bounce can take a few minutes to become findable.
+ */
+export async function bouncedSince(token: string, email: string, since: Date): Promise<boolean> {
+  if (!/^[^\s"\\@]+@[^\s"\\@]+\.[^\s"\\@]+$/.test(email)) throw new CalendarIntegrationError("invalid_request", "invalid address");
+  const url = new URL(`${BASE}/me/messages`);
+  url.searchParams.set("$search", `"${email}"`);
+  url.searchParams.set("$select", "id,subject,from,receivedDateTime"); url.searchParams.set("$top", "25");
+  const result = await call<{ value?: NdrCandidate[] }>(token, url.toString());
+  if (!Array.isArray(result.value)) throw new CalendarIntegrationError("provider_api_failed");
+  return result.value.some((m) => isBounceReport(m, email, since));
+}
+export type OutlookRichSendInput ={ to: string; subject: string; html: string; replyTo?: string };
 export async function sendRichMessage(token: string, input: OutlookRichSendInput): Promise<void> {
   await call(token, `${BASE}/me/sendMail`, { method: "POST", body: JSON.stringify({ message: {
     subject: input.subject, body: { contentType: "html", content: input.html }, toRecipients: recipients([input.to]),

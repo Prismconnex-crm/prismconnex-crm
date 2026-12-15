@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({
   repo: {
     get: vi.fn(), create: vi.fn(), saveConfig: vi.fn(), setStatus: vi.fn(), publish: vi.fn(), versions: vi.fn(), version: vi.fn(),
     enroll: vi.fn(), recipient: vi.fn(), updateRecipient: vi.fn(), stepStatus: vi.fn(), markSkipped: vi.fn(), softDelete: vi.fn(),
-    recipients: vi.fn(), activity: vi.fn(), history: vi.fn(), resume: vi.fn(), archive: vi.fn(), unarchive: vi.fn(),
+    recipients: vi.fn(), activity: vi.fn(), history: vi.fn(), resume: vi.fn(), archive: vi.fn(), unarchive: vi.fn(), wakeEventWaiters: vi.fn(),
   },
   audit: vi.fn(),
   resolve: vi.fn(), sender: vi.fn(), enabled: vi.fn(),
@@ -136,6 +136,21 @@ describe('graph sequence lifecycle', () => {
     await S.recipientAction(owner as never, 's1', { action: 'retry', recipientId: 'r1' });
     expect(m.repo.updateRecipient).toHaveBeenLastCalledWith('w1', 'r1', ['review'], expect.objectContaining({ status: 'active', cursor: 'email_1' }));
     await S.recipientAction(owner as never, 's1', { action: 'stop', recipientId: 'r1' });
-    expect(m.repo.updateRecipient).toHaveBeenLastCalledWith('w1', 'r1', ['active', 'review', 'paused'], expect.objectContaining({ status: 'stopped' }));
+    expect(m.repo.updateRecipient).toHaveBeenLastCalledWith('w1', 'r1', ['active', 'processing', 'review', 'paused'], expect.objectContaining({ status: 'stopped' }));
+  });
+});
+
+describe('event date changes on a live sequence', () => {
+  const event = (date: string) => ({ slug: 'expo', name: 'Expo', date });
+  it('wakes event waiters when the date moves or is set for the first time, not otherwise', async () => {
+    const run = async (before: string | null, after: string) => {
+      m.repo.wakeEventWaiters.mockClear();
+      m.repo.get.mockResolvedValue(seq({ status: 'active' }, { publishedVersion: 1, ...(before ? { event: event(before) } : {}) }));
+      await S.save(owner as never, 's1', { ...base, graph: SEQUENCE_TEMPLATE_GRAPH(), settings, expectedRevision: 3, event: event(after) });
+      return m.repo.wakeEventWaiters.mock.calls.length;
+    };
+    expect(await run('2027-03-01', '2027-03-08')).toBe(1);
+    expect(await run(null, '2027-03-08')).toBe(1);
+    expect(await run('2027-03-08', '2027-03-08')).toBe(0);
   });
 });

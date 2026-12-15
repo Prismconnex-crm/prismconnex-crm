@@ -480,6 +480,10 @@ model DiscoveryCompany {
   // prisma/migrations/20260725_add_discovery_filter_workflow_indexes:
   //   ("category","region",(trim(split_part("headquarters",',',-1))),"employeeRange")
   //   as idx_discovery_cat_region_country_emp
+  // and a trigram GIN index over the Leads-page company search text
+  // (lib/leads/company-search.ts COMPANY_SEARCH_TEXT), in
+  // prisma/migrations/20261212180000_lead_company_search_index:
+  //   idx_discovery_lead_search_trgm
 
   @@index([employeeRange], map: "idx_discovery_employee")
   @@index([region], map: "idx_discovery_region")

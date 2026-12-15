@@ -18,17 +18,17 @@ type Props = {
   sequenceId: string; graph: SequenceGraph; canManage: boolean;
   /** Email step to open on; null opens the path preview. */
   initialNodeId: string | null;
-  /** Unsaved edits are not previewable: the server renders the saved draft. */
-  dirty: boolean; onSave: () => Promise<unknown>;
+  /** Unsaved edits are previewed as they are: the current graph is sent with each request. */
+  dirty: boolean;
 };
 
 const toggle = 'rounded-md border px-2 py-1 text-[12px]';
 const on = 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200';
 const off = 'border-slate-200 text-slate-600 dark:border-[#334155] dark:text-slate-300';
 
-export function SequencePreviewDialog({ open, onClose, sequenceId, graph, canManage, initialNodeId, dirty, onSave }: Props) {
+export function SequencePreviewDialog({ open, onClose, sequenceId, graph, canManage, initialNodeId, dirty }: Props) {
   const emails = graph.nodes.filter((n) => n.type === 'send_email');
-  const [mode, setMode] = useState<'email' | 'path'>(initialNodeId ? 'email' : 'path');
+  const [mode, setMode] = useState<'email' | 'path'>(initialNodeId || emails.length ? 'email' : 'path');
   const [nodeId, setNodeId] = useState(initialNodeId ?? emails[0]?.id ?? '');
   const [variant, setVariant] = useState<'A' | 'B'>('A');
   const [query, setQuery] = useState('');
@@ -43,7 +43,7 @@ export function SequencePreviewDialog({ open, onClose, sequenceId, graph, canMan
 
   useEffect(() => {
     if (!open) return;
-    setMode(initialNodeId ? 'email' : 'path');
+    setMode(initialNodeId || emails.length ? 'email' : 'path');
     setNodeId(initialNodeId ?? emails[0]?.id ?? '');
     setVariant('A'); setNotice(''); setError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,28 +59,29 @@ export function SequencePreviewDialog({ open, onClose, sequenceId, graph, canMan
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, query]);
 
+  // Unsaved edits travel with the request so the preview is what is on screen.
+  const draft = dirty ? { graph } : {};
   const load = useCallback(async () => {
-    if (dirty) return;
     setBusy('load'); setError('');
     try {
       if (mode === 'email') {
         if (!nodeId) { setEmail(null); return; }
-        const data = await request<EmailPreview>(`/api/sequences/graph/${sequenceId}/preview`, { method: 'POST', body: JSON.stringify({ mode: 'email', nodeId, recipient: recipient ?? undefined }) });
+        const data = await request<EmailPreview>(`/api/sequences/graph/${sequenceId}/preview`, { method: 'POST', body: JSON.stringify({ mode: 'email', nodeId, recipient: recipient ?? undefined, ...(dirty ? { graph } : {}) }) });
         setEmail(data);
         if (!data.variants.B) setVariant('A');
       } else {
-        setPath(await request<PathPreview>(`/api/sequences/graph/${sequenceId}/preview`, { method: 'POST', body: JSON.stringify({ mode: 'path', recipient: recipient ?? undefined, assume }) }));
+        setPath(await request<PathPreview>(`/api/sequences/graph/${sequenceId}/preview`, { method: 'POST', body: JSON.stringify({ mode: 'path', recipient: recipient ?? undefined, assume, ...(dirty ? { graph } : {}) }) }));
       }
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not build the preview'); }
     finally { setBusy(null); }
-  }, [dirty, mode, nodeId, recipient, assume, sequenceId]);
+  }, [dirty, graph, mode, nodeId, recipient, assume, sequenceId]);
 
   useEffect(() => { if (open) void load(); }, [open, load]);
 
   async function sendTest() {
     setBusy('test'); setError(''); setNotice('');
     try {
-      const result = await request<{ sentTo: string }>(`/api/sequences/graph/${sequenceId}/test`, { method: 'POST', body: JSON.stringify({ nodeId, recipient: recipient ?? undefined, variant }) });
+      const result = await request<{ sentTo: string }>(`/api/sequences/graph/${sequenceId}/test`, { method: 'POST', body: JSON.stringify({ nodeId, recipient: recipient ?? undefined, variant, ...draft }) });
       setNotice(`Test accepted by the provider for ${result.sentTo}. Check that inbox; acceptance is not confirmed delivery.`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send the test'); }
     finally { setBusy(null); }
@@ -95,17 +96,17 @@ export function SequencePreviewDialog({ open, onClose, sequenceId, graph, canMan
           <DialogDescription className="text-[13px] text-slate-500">See exactly what a person receives, or which path they take for given outcomes. Nothing is sent to prospects from here.</DialogDescription>
         </DialogHeader>
 
-        {dirty ? (
-          <div className="rounded-lg bg-amber-50 p-3 text-[13px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-            Previews use the saved draft. <button type="button" className="font-semibold underline" onClick={() => void onSave()}>Save draft</button> to preview your latest changes.
-          </div>
-        ) : (
-          <>
+        <>
+            {dirty && (
+              <p role="status" className="rounded-lg bg-amber-50 p-2 text-[12px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                Showing your unsaved changes. Save the draft (and publish, if the sequence is live) before people receive them.
+              </p>
+            )}
+            <div className="flex gap-1" role="tablist" aria-label="Preview type">
+              <button type="button" role="tab" aria-selected={mode === 'email'} className={`${toggle} ${mode === 'email' ? on : off}`} onClick={() => setMode('email')} disabled={!emails.length}>Email a person receives</button>
+              <button type="button" role="tab" aria-selected={mode === 'path'} className={`${toggle} ${mode === 'path' ? on : off}`} onClick={() => setMode('path')}>Path through the flow</button>
+            </div>
             <div className="flex flex-wrap items-end gap-3">
-              <div className="flex gap-1" role="tablist" aria-label="Preview type">
-                <button type="button" role="tab" aria-selected={mode === 'email'} className={`${toggle} ${mode === 'email' ? on : off}`} onClick={() => setMode('email')} disabled={!emails.length}>Email</button>
-                <button type="button" role="tab" aria-selected={mode === 'path'} className={`${toggle} ${mode === 'path' ? on : off}`} onClick={() => setMode('path')}>Path</button>
-              </div>
               {mode === 'email' && emails.length > 0 && (
                 <div className="min-w-[200px] flex-1">
                   <Field title="Email step">
@@ -180,18 +181,31 @@ export function SequencePreviewDialog({ open, onClose, sequenceId, graph, canMan
                   <ol className="space-y-1 border-l-2 border-slate-200 pl-3 dark:border-[#22304A]">
                     {path.steps.map((s, i) => (
                       <li key={`${s.nodeId}-${i}`} className="text-[13px]">
-                        <span className="font-medium">{sequenceLabelOf(s.nodeType)}</span> <StatusBadge status={s.status} /> <span className="text-slate-500">{s.message}</span>
+                        <span className="font-medium">{sequenceLabelOf(s.nodeType)}</span>{' '}
+                        {s.status === 'branch'
+                          ? <span className="text-slate-500">→ takes the <b className="text-slate-700 dark:text-slate-200">{s.message.startsWith('Yes') ? 'Yes' : 'No'}</b> branch</span>
+                          : s.status === 'waiting'
+                            ? <span className="text-slate-500">· {waitText(s.message)}</span>
+                            : <><StatusBadge status={s.status === 'succeeded' ? 'would run' : s.status} /> <span className="text-slate-500">{s.message}</span></>}
                       </li>
                     ))}
-                    <li className="text-[13px] text-slate-500">Ends: <StatusBadge status={path.status} /></li>
+                    <li className="text-[13px] text-slate-500">{path.status === 'succeeded' ? 'Finishes the sequence.' : path.status === 'stopped' ? 'Stops here.' : <>Ends: <StatusBadge status={path.status} /></>}</li>
                   </ol>
                 )}
               </div>
             )}
-          </>
-        )}
+        </>
         <div className="mt-2 flex justify-end"><button type="button" className={button} onClick={onClose} disabled={busy === 'test'}>Close</button></div>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** "Wait 3 days" → "3 days"; "Wait until <ISO>" → "until <local date and time>". */
+function waitText(message: string): string {
+  const rest = message.replace(/^Wait\s+/, '');
+  const until = /^until (.+)$/.exec(rest);
+  if (!until) return rest;
+  const at = new Date(until[1]);
+  return Number.isNaN(at.getTime()) ? rest : `until ${at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
 }

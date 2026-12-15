@@ -42,6 +42,8 @@ type Props = {
   onSelect?: (nodeId: string | null) => void;
   /** Change this number to clear the selection from outside. */
   clearSelection?: number;
+  /** Below the md breakpoint, stack palette, canvas and panels instead of squeezing the canvas. */
+  responsive?: boolean;
 };
 
 const edgeStyle = (edge: FlowEdge): Edge => ({
@@ -50,14 +52,33 @@ const edgeStyle = (edge: FlowEdge): Edge => ({
   labelStyle: { fontSize: 11, fontWeight: 600 },
 });
 
-function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderInspector, sidePanel, onSelect, clearSelection }: Props) {
+function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderInspector, sidePanel, onSelect, clearSelection, responsive = false }: Props) {
   const initial = useMemo(() => toFlow(initialGraph), [initialGraph]);
   const [nodes, setNodes, onNodesChange] = useNodesState<AutomationFlowNode>(initial.nodes as AutomationFlowNode[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges.map(edgeStyle));
   const [selected, setSelectedState] = useState<string | null>(null);
   const [hint, setHint] = useState('');
   const [edited, setEdited] = useState(0);
-  const { screenToFlowPosition, fitView } = useReactFlow();
+  const { screenToFlowPosition, fitView, getZoom, getNodes, setViewport } = useReactFlow();
+  const paneRef = useRef<HTMLDivElement>(null);
+  /**
+   * Fits the whole flow when it stays legible; a tall flow would otherwise
+   * shrink until its labels are unreadable, so then the top of the flow is
+   * shown at a readable zoom and the rest is a scroll (or minimap click) away.
+   */
+  const readableFit = useCallback((duration = 0) => {
+    void fitView({ padding: 0.25, maxZoom: 1, duration }).then(() => {
+      if (getZoom() >= 0.7) return;
+      const nodes = getNodes();
+      const width = paneRef.current?.clientWidth ?? 0;
+      if (!nodes.length || !width) return;
+      const zoom = 0.8;
+      const minY = Math.min(...nodes.map((n) => n.position.y));
+      const top = nodes.filter((n) => n.position.y - minY < 60);
+      const centreX = top.reduce((sum, n) => sum + n.position.x + (n.measured?.width ?? 220) / 2, 0) / top.length;
+      void setViewport({ x: width / 2 - centreX * zoom, y: 32 - minY * zoom, zoom }, { duration });
+    });
+  }, [fitView, getZoom, getNodes, setViewport]);
 
   const setSelected = useCallback((id: string | null) => { setSelectedState(id); onSelect?.(id); }, [onSelect]);
   useEffect(() => { if (clearSelection) setSelectedState(null); }, [clearSelection]);
@@ -128,7 +149,7 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
     const positions = layoutGraph(graph, catalog.isStart);
     setNodes((ns) => ns.map((n) => (positions[n.id] ? { ...n, position: positions[n.id], data: { ...n.data, node: { ...n.data.node, position: positions[n.id] } as AutomationNode } } : n)));
     touch();
-    requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, duration: 300 }));
+    requestAnimationFrame(() => readableFit(300));
   };
   const deleteSelected = () => {
     if (!selected) return;
@@ -139,9 +160,9 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
   };
 
   return (
-    <div className="flex min-h-0 flex-1">
-      {!readOnly && <NodePalette onAdd={(t) => addNode(t)} hasTrigger={hasStart} entries={catalog.palette} groups={catalog.groups} startGroup={catalog.startGroup} kindFor={catalog.kindOf} />}
-      <div className="relative min-w-0 flex-1" onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={onDrop}>
+    <div className={responsive ? 'flex min-h-0 flex-1 flex-col md:flex-row' : 'flex min-h-0 flex-1'}>
+      {!readOnly && <NodePalette responsive={responsive} onAdd={(t) => addNode(t)} hasTrigger={hasStart} entries={catalog.palette} groups={catalog.groups} startGroup={catalog.startGroup} kindFor={catalog.kindOf} />}
+      <div ref={paneRef} className={`relative min-w-0 ${responsive ? 'h-[440px] flex-none md:h-auto md:flex-1' : 'flex-1'}`} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={onDrop}>
         <ReactFlow
           nodes={viewNodes} edges={edges} nodeTypes={nodeTypes}
           onNodesChange={(c) => { onNodesChange(c); if (c.toArray().some((x) => x.type === 'remove' || (x.type === 'position' && x.dragging === false))) touch(); }}
@@ -149,15 +170,15 @@ function Canvas({ catalog, initialGraph, readOnly, validate, onChange, renderIns
           onConnect={onConnect} onConnectEnd={onConnectEnd} isValidConnection={isValidConnection}
           onNodeClick={(_, n) => setSelected(n.id)} onPaneClick={() => setSelected(null)}
           nodesDraggable={!readOnly} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
-          fitView fitViewOptions={{ padding: 0.25, maxZoom: 1 }} minZoom={0.2} maxZoom={1.8} proOptions={{ hideAttribution: true }}
+          onInit={() => requestAnimationFrame(() => readableFit())} minZoom={0.2} maxZoom={1.8} proOptions={{ hideAttribution: true }}
         >
           <Background gap={18} size={1} />
           <Controls showInteractive={!readOnly} />
-          <MiniMap pannable zoomable nodeColor={(n) => KIND_STYLES[catalog.kindOf((n.data as AutomationFlowNode['data']).node.type)].dot} className="!bg-white dark:!bg-[#111B2E]" />
+          <MiniMap pannable zoomable nodeColor={(n) => KIND_STYLES[catalog.kindOf((n.data as AutomationFlowNode['data']).node.type)].dot} className={`!bg-white dark:!bg-[#111B2E] ${responsive ? 'max-md:!hidden' : ''}`} />
         </ReactFlow>
         {!readOnly && graph.nodes.length > 1 && (
           <button type="button" onClick={tidy} title="Arrange the steps top to bottom"
-            className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-[#334155] dark:bg-[#111B2E] dark:text-slate-200 dark:hover:bg-slate-800">
+            className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-[#334155] dark:bg-[#111B2E] dark:text-slate-200 dark:hover:bg-slate-800">
             <LayoutGrid className="h-3.5 w-3.5" /> Tidy up
           </button>
         )}

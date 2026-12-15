@@ -50,3 +50,38 @@ describe("Outlook Graph mail API", () => {
     await expect(Graph.listMessages("token", { folder: "inbox" })).rejects.toMatchObject({ code });
   });
 });
+
+describe("Outlook bounce detection and throttling", () => {
+  const since = new Date("2026-12-01T00:00:00Z");
+  const ndr = (over: Record<string, unknown> = {}) => ({ id: "n1", subject: "Undeliverable: Hi Ana", receivedDateTime: "2026-12-02T10:00:00Z", from: { emailAddress: { address: "postmaster@contoso.onmicrosoft.com" } }, ...over });
+
+  it("finds a non-delivery report naming the address, searching rather than filtering", async () => {
+    fetchMock.mockResolvedValueOnce(response({ value: [{ id: "s1", subject: "Hi Ana", receivedDateTime: "2026-12-02T09:00:00Z", from: { emailAddress: { address: "owner@contoso.com" } } }, ndr()] }));
+    await expect(Graph.bouncedSince("token", "ana@x.test", since)).resolves.toBe(true);
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.searchParams.get("$search")).toBe('"ana@x.test"');
+    expect(url.searchParams.get("$filter")).toBeNull();
+  });
+
+  it("ignores old reports, the person's own mail and ordinary messages", () => {
+    expect(Graph.isBounceReport(ndr({ receivedDateTime: "2026-11-30T23:59:59Z" }), "ana@x.test", since)).toBe(false);
+    expect(Graph.isBounceReport(ndr({ from: { emailAddress: { address: "ANA@x.test" } } }), "ana@x.test", since)).toBe(false);
+    expect(Graph.isBounceReport(ndr({ subject: "Re: Undeliverable lunch plans? no, just Re" }), "ana@x.test", since)).toBe(false);
+    expect(Graph.isBounceReport(ndr({ subject: "Unzustellbar: Hallo" }), "ana@x.test", since)).toBe(true);
+    expect(Graph.isBounceReport(ndr({ subject: "Delivery Status Notification (Failure)" }), "ana@x.test", since)).toBe(true);
+  });
+
+  it("reports no bounce when nothing matches, and refuses unsafe addresses before calling Graph", async () => {
+    fetchMock.mockResolvedValueOnce(response({ value: [] }));
+    await expect(Graph.bouncedSince("token", "ana@x.test", since)).resolves.toBe(false);
+    await expect(Graph.bouncedSince("token", 'a"b@x.test', since)).rejects.toMatchObject({ code: "invalid_request" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps a throttling 403 to rate_limited, not a lost permission", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "ErrorExceededMessageLimit" } }), { status: 403 }));
+    await expect(Graph.sendRichMessage("token", { to: "ana@x.test", subject: "Hi", html: "<p>Hi</p>" })).rejects.toMatchObject({ code: "rate_limited" });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "ErrorAccessDenied" } }), { status: 403 }));
+    await expect(Graph.sendRichMessage("token", { to: "ana@x.test", subject: "Hi", html: "<p>Hi</p>" })).rejects.toMatchObject({ code: "permission_denied" });
+  });
+});

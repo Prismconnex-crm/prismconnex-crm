@@ -4,9 +4,10 @@ const m = vi.hoisted(() => ({
     claim: vi.fn(), version: vi.fn(), completedNodes: vi.fn(), claimStep: vi.fn(), attempts: vi.fn(), logSteps: vi.fn(),
     finish: vi.fn(), sentToday: vi.fn(), isSuppressed: vi.fn(), createTask: vi.fn(), task: vi.fn(),
     lastSendAt: vi.fn(), meetingSince: vi.fn(), suppress: vi.fn(), pauseForSystem: vi.fn(),
+    claimReplyWatch: vi.fn(), markRepliedAfterCompletion: vi.fn(),
   },
   ownerTenant: vi.fn(), currentLead: vi.fn(), sender: vi.fn(), send: vi.fn(), reply: vi.fn(), notify: vi.fn(),
-  member: vi.fn(), bounced: vi.fn(), emit: vi.fn(),
+  member: vi.fn(), bounced: vi.fn(), outlookBounced: vi.fn(), emit: vi.fn(),
 }));
 vi.mock('@/repositories/sequence-graph.repository', () => ({ SequenceGraphRepository: m.repo }));
 vi.mock('@/repositories/sequence.repository', () => ({ SequenceRepository: { ownerTenant: m.ownerTenant } }));
@@ -14,7 +15,7 @@ vi.mock('@/repositories/automation.repository', () => ({ AutomationRepository: {
 vi.mock('@/services/sequence.service', () => ({ SequenceService: { sender: m.sender } }));
 // `send` receives (tenant, message); the old positional shape is kept by the adapter below.
 vi.mock('@/services/gmail-integration.service', () => ({ GmailIntegrationService: { incomingSince: m.reply, bouncedSince: m.bounced, sendRichMessage: (t: unknown, msg: { to: string; subject: string; text: string }) => m.send(t, 'gmail', msg.to, { subject: msg.subject, body: msg.text, raw: msg }) } }));
-vi.mock('@/services/outlook-integration.service', () => ({ OutlookIntegrationService: { incomingSince: m.reply, sendRichMessage: (t: unknown, p: string, msg: { to: string; subject: string; html: string }) => m.send(t, p, msg.to, { subject: msg.subject, body: msg.html, raw: msg }) } }));
+vi.mock('@/services/outlook-integration.service', () => ({ OutlookIntegrationService: { incomingSince: m.reply, bouncedSince: m.outlookBounced, sendRichMessage: (t: unknown, p: string, msg: { to: string; subject: string; html: string }) => m.send(t, p, msg.to, { subject: msg.subject, body: msg.html, raw: msg }) } }));
 vi.mock('@/services/sequence-events', () => ({ emitSequenceEvent: m.emit }));
 vi.mock('@/services/notification.service', () => ({ NotificationService: { createSystem: m.notify } }));
 vi.mock('@/lib/db/prisma', () => ({ prisma: { membership: { findFirst: m.member } } }));
@@ -48,6 +49,7 @@ beforeEach(() => {
   m.send.mockResolvedValue({ id: 'msg' });
   m.reply.mockResolvedValue([]);
   m.bounced.mockResolvedValue(false);
+  m.outlookBounced.mockResolvedValue(false);
   m.repo.meetingSince.mockResolvedValue(false);
   m.repo.lastSendAt.mockResolvedValue(null);
   m.repo.pauseForSystem.mockResolvedValue(true);
@@ -235,7 +237,7 @@ describe('graph sequence runner', () => {
     expect(finished()).toMatchObject({ status: 'stopped', context: expect.objectContaining({ outcome: 'meeting_booked' }) });
   });
 
-  it('a Gmail hard bounce suppresses the address and stops; Outlook never reports a bounce', async () => {
+  it('a Gmail hard bounce suppresses the address and stops; an Outlook NDR does the same', async () => {
     useGraph(twoEmails);
     m.repo.completedNodes.mockResolvedValue(new Set(['email_1']));
     m.bounced.mockResolvedValue(true);
@@ -244,13 +246,34 @@ describe('graph sequence runner', () => {
     expect(m.repo.suppress).toHaveBeenCalledWith('w1', 'ana@x.test', expect.stringContaining('bounce'));
     expect(finished()).toMatchObject({ status: 'stopped' });
 
+    // Outlook: no non-delivery report → the follow-up goes out; Gmail is never asked.
     vi.mocked(m.repo.suppress).mockClear();
+    m.bounced.mockClear();
     m.repo.version.mockResolvedValue({ graph: twoEmails, settings });
-    const outlook = claim({}, 'email_2');
-    (outlook.sequence as { config: Record<string, unknown> }).config = { ...config, provider: 'outlook' };
-    await SequenceGraphRunner.run(outlook as never, now);
+    const outlook = () => { const c = claim({}, 'email_2'); (c.sequence as { config: Record<string, unknown> }).config = { ...config, provider: 'outlook' }; return c; };
+    await SequenceGraphRunner.run(outlook() as never, now);
+    expect(m.outlookBounced).toHaveBeenCalledWith(expect.anything(), 'outlook', 'ana@x.test', expect.any(Date));
+    expect(m.bounced).not.toHaveBeenCalled();
     expect(m.repo.suppress).not.toHaveBeenCalled();
     expect(m.send).toHaveBeenCalledOnce();
+
+    // Outlook: an NDR is found → stopped and suppressed, nothing sent.
+    m.send.mockClear();
+    m.outlookBounced.mockResolvedValue(true);
+    await SequenceGraphRunner.run(outlook() as never, now);
+    expect(m.send).not.toHaveBeenCalled();
+    expect(m.repo.suppress).toHaveBeenCalledWith('w1', 'ana@x.test', expect.stringContaining('bounce'));
+    expect(finished()).toMatchObject({ status: 'stopped' });
+  });
+
+  it('a failed Outlook bounce check sends nothing and retries', async () => {
+    useGraph(twoEmails);
+    m.repo.completedNodes.mockResolvedValue(new Set(['email_1']));
+    const c = claim({}, 'email_2'); (c.sequence as { config: Record<string, unknown> }).config = { ...config, provider: 'outlook' };
+    m.outlookBounced.mockRejectedValue(new Error('graph down'));
+    await SequenceGraphRunner.run(c as never, now);
+    expect(m.send).not.toHaveBeenCalled();
+    expect(finished()).toMatchObject({ status: 'active', cursor: 'email_2' });
   });
 
   it('A/B variants are assigned deterministically per recipient', async () => {
@@ -317,5 +340,56 @@ describe('graph sequence runner', () => {
     await SequenceGraphRunner.run(claim() as never, now);
     expect(m.send).not.toHaveBeenCalled();
     expect(finished()).toMatchObject({ status: 'stopped' });
+  });
+});
+
+describe('reply watch after the sequence finished', () => {
+  const done = () => claim({ status: 'completed', cursor: null, context: { outcome: 'completed', sent: '2' } }, 'start');
+  beforeEach(() => {
+    m.repo.version.mockResolvedValue({ graph: twoEmails, settings: { ...settings, notifyOnReply: true } });
+    m.repo.markRepliedAfterCompletion.mockResolvedValue(true);
+  });
+
+  it('returns false when nobody is due', async () => {
+    m.repo.claimReplyWatch.mockResolvedValue(null);
+    await expect(SequenceGraphRunner.watchOne()).resolves.toBe(false);
+  });
+
+  it('records a late human reply, notifies the owner and emits sequence.replied, never sending', async () => {
+    m.repo.claimReplyWatch.mockResolvedValue(done());
+    m.reply.mockResolvedValue([HUMAN]);
+    await expect(SequenceGraphRunner.watchOne()).resolves.toBe(true);
+    expect(m.repo.markRepliedAfterCompletion).toHaveBeenCalledWith({ id: 'r1', workspaceId: 'w1', enrollment: 1 }, expect.stringContaining('after the sequence finished'), expect.objectContaining({ outcome: 'replied', replied: 'true' }));
+    expect(m.emit).toHaveBeenCalledWith(expect.objectContaining({ trigger: 'sequence.replied', recipientId: 'r1' }));
+    expect(m.notify).toHaveBeenCalledOnce();
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it('an out-of-office after the end is not a reply', async () => {
+    m.repo.claimReplyWatch.mockResolvedValue(done());
+    m.reply.mockResolvedValue([OOO]);
+    await SequenceGraphRunner.watchOne();
+    expect(m.repo.markRepliedAfterCompletion).not.toHaveBeenCalled();
+    expect(m.emit).not.toHaveBeenCalled();
+  });
+
+  it('a reply already recorded by another worker emits nothing twice', async () => {
+    m.repo.claimReplyWatch.mockResolvedValue(done());
+    m.reply.mockResolvedValue([HUMAN]);
+    m.repo.markRepliedAfterCompletion.mockResolvedValue(false);
+    await SequenceGraphRunner.watchOne();
+    expect(m.emit).not.toHaveBeenCalled();
+    expect(m.notify).not.toHaveBeenCalled();
+  });
+
+  it('a disconnected mailbox or a mailbox error is skipped quietly', async () => {
+    m.repo.claimReplyWatch.mockResolvedValue(done());
+    m.sender.mockResolvedValue({ id: 'other', accountEmail: 'new@x.test' });
+    await expect(SequenceGraphRunner.watchOne()).resolves.toBe(true);
+    expect(m.reply).not.toHaveBeenCalled();
+    m.sender.mockResolvedValue({ id: 'c1', accountEmail: 'owner@x.test' });
+    m.reply.mockRejectedValue(new Error('gmail down'));
+    await expect(SequenceGraphRunner.watchOne()).resolves.toBe(true);
+    expect(m.repo.markRepliedAfterCompletion).not.toHaveBeenCalled();
   });
 });

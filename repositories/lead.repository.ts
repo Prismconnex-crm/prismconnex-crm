@@ -110,6 +110,27 @@ export class LeadRepository {
         await prisma.lead.delete({ where: { id } });
     }
 
+    /**
+     * An existing lead for the same person: the same email, or the same name
+     * at the same company (both case-insensitive). Different people at one
+     * company are not duplicates.
+     */
+    static async findDuplicate(workspaceId: string, person: { fullName: string; email?: string | null; companyName?: string | null }) {
+        const or: Prisma.LeadWhereInput[] = [];
+        if (person.email) or.push({ email: { equals: person.email.trim(), mode: "insensitive" } });
+        if (person.companyName) {
+            or.push({
+                fullName: { equals: person.fullName.trim(), mode: "insensitive" },
+                companyName: { equals: person.companyName.trim(), mode: "insensitive" },
+            });
+        }
+        if (or.length === 0) return null;
+        return prisma.lead.findFirst({
+            where: { workspaceId, OR: or },
+            select: { id: true, fullName: true, email: true, companyName: true },
+        });
+    }
+
     static async companyInWorkspace(workspaceId: string, companyId: string) {
         const company = await prisma.company.findFirst({
             where: { id: companyId, workspaceId },

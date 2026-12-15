@@ -5,8 +5,11 @@ import {
   Activity, AlertTriangle, Archive, ArchiveRestore, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Copy, Eye,
   GitBranch, ListOrdered, MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2,
 } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { SenderOption } from '@/models/sequence';
 import { ConfirmDialog, StatusBadge, button, card, formatDate, input, primary, request } from '@/components/automation/ui';
+import { SequenceGettingStarted } from './sequence-getting-started';
+import type { OnboardingAction } from '@/lib/sequences/onboarding';
 
 export type SequenceRow = {
   id: string; name: string; status: string; mode: 'graph' | 'linear'; provider: string | null;
@@ -32,6 +35,8 @@ type Props = {
   onLoaded: (overview: Overview) => void;
   onOpen: (row: SequenceRow) => void;
   onCreate: () => void;
+  /** A getting-started or help-center button. */
+  onOnboarding: (action: OnboardingAction) => void;
   notify: (text: string, tone?: 'ok' | 'error') => void;
 };
 
@@ -50,7 +55,7 @@ const rate = (v: number | null) => (v === null ? '—' : `${v}%`);
 
 type Pending = { row: SequenceRow; action: 'delete' | 'archive' | 'pause' } | null;
 
-export function SequenceDashboard({ reloadKey, onLoaded, onOpen, onCreate, notify }: Props) {
+export function SequenceDashboard({ reloadKey, onLoaded, onOpen, onCreate, onOnboarding, notify }: Props) {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -99,34 +104,36 @@ export function SequenceDashboard({ reloadKey, onLoaded, onOpen, onCreate, notif
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const tiles: [string, string | number, string?][] = m ? [
     ['Sequences', m.total, `${m.active} active · ${m.draft} draft · ${m.paused} paused · ${m.completed} completed`],
-    ['Enrolled', m.enrolled, `${m.emailed} received at least one email`],
+    ['Enrolled', m.enrolled, `${m.emailed} emailed · ${m.completionRate === null ? 'none finished yet' : `${rate(m.completionRate)} finished`}`],
     ['Emails sent', m.emailsSent, m.uncertainSends ? `Accepted by the provider · ${m.uncertainSends} uncertain` : 'Accepted by the provider'],
     ['Delivery rate', '—', 'Not available: providers confirm acceptance only'],
     ['Reply rate', rate(m.replyRate), `${m.replies} replied · positive replies not classified`],
-    ['Bounce rate', rate(m.bounceRate), `${m.bounces} detected (Gmail mailboxes)`],
+    ['Bounce rate', rate(m.bounceRate), `${m.bounces} detected in the sending mailbox`],
     ['Meetings booked', m.meetings, 'From connected calendars'],
-    ['Unsubscribes', m.unsubscribes, `Completion ${rate(m.completionRate)}`],
+    ['Unsubscribes', m.unsubscribes, 'Added to the suppression list'],
   ] : [];
 
   return (
     <div className="space-y-4">
       {data && (
-        <div role="status" className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-[13px] ${SCHEDULER_TONE[data.scheduler.status]}`}>
+        <div role="status" className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border px-3 py-1.5 text-[13px] ${SCHEDULER_TONE[data.scheduler.status]}`}>
           {data.scheduler.status === 'healthy' ? <CheckCircle2 className="h-4 w-4" /> : data.scheduler.status === 'failing' ? <AlertTriangle className="h-4 w-4" /> : <Activity className="h-4 w-4" />}
-          <span className="font-medium">Scheduler:</span> <span className="min-w-0 flex-1">{data.scheduler.message}</span>
+          <span className="font-medium">Scheduler:</span> <span className="min-w-[12rem] flex-1">{data.scheduler.message}</span>
           {data.scheduler.lastSuccessAt && <span className="text-[12px] opacity-80">Last run {formatDate(data.scheduler.lastSuccessAt)}</span>}
         </div>
       )}
 
-      <section aria-label="Sequence metrics" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {!m ? Array.from({ length: 8 }, (_, i) => <div key={i} className={`${card} h-[92px] animate-pulse`} />) : tiles.map(([label, value, sub]) => (
-          <div key={label} className={`${card} p-4`}>
-            <p className="text-[12px] text-slate-500">{label}</p>
-            <p className="mt-1 text-[22px] font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</p>
+      <section aria-label="Sequence metrics" className="grid grid-cols-2 gap-2 sm:grid-cols-4 2xl:grid-cols-8">
+        {!m ? Array.from({ length: 8 }, (_, i) => <div key={i} className={`${card} h-[76px] animate-pulse`} />) : tiles.map(([label, value, sub]) => (
+          <div key={label} className={`${card} min-w-0 px-3 py-2.5`}>
+            <p className="truncate text-[12px] text-slate-500">{label}</p>
+            <p className="mt-0.5 text-[20px] font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</p>
             {sub && <p className="mt-0.5 truncate text-[11px] text-slate-500" title={sub}>{sub}</p>}
           </div>
         ))}
       </section>
+
+      <SequenceGettingStarted reloadKey={reloadKey + tick} onAction={onOnboarding} />
 
       <section className={card} aria-label="Sequences">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3 dark:border-[#22304A]">
@@ -162,7 +169,7 @@ export function SequenceDashboard({ reloadKey, onLoaded, onOpen, onCreate, notif
             {!q && status === 'all' && data.role !== 'VIEWER' && <button type="button" className={`${primary} mt-4`} onClick={onCreate}><Plus className="h-4 w-4" /> New sequence</button>}
           </div>
         ) : data && (
-          <div className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
+          <div className={`relative overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
             <table className="w-full min-w-[860px] text-left text-[13px]">
               <thead className="text-[12px] text-slate-500">
                 <tr className="border-b border-slate-100 dark:border-[#22304A]">
@@ -189,23 +196,28 @@ export function SequenceDashboard({ reloadKey, onLoaded, onOpen, onCreate, notif
                       <td className="px-2 text-right tabular-nums">{row.sent}</td>
                       <td className="px-2 text-right tabular-nums">{row.replied}{row.sent ? <span className="block text-[11px] text-slate-500">{Math.round((row.replied / Math.max(1, row.enrolled)) * 100)}% of enrolled</span> : null}</td>
                       <td className="whitespace-nowrap px-2 text-[12px] text-slate-500">{formatDate(row.updatedAt)}</td>
-                      <td className="relative px-3 text-right">
+                      <td className="px-3 text-right">
                         <div className="inline-flex items-center gap-1">
                           <button type="button" className={button} onClick={() => onOpen(row)} aria-label={`${manage && row.status !== 'archived' ? 'Edit' : 'View'} ${row.name}`}>{manage && row.status !== 'archived' ? <Pencil className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                           {manage && (
-                            <button type="button" className={button} disabled={working === row.id} aria-haspopup="menu" aria-expanded={menu === row.id} aria-label={`More actions for ${row.name}`} onClick={() => setMenu(menu === row.id ? null : row.id)}><MoreHorizontal className="h-4 w-4" /></button>
+                            // Portalled popover: the table scrolls horizontally, which would clip an inline dropdown.
+                            <Popover open={menu === row.id} onOpenChange={(open) => setMenu(open ? row.id : null)}>
+                              <PopoverTrigger asChild>
+                                <button type="button" className={button} disabled={working === row.id} aria-haspopup="menu" aria-label={`More actions for ${row.name}`}><MoreHorizontal className="h-4 w-4" /></button>
+                              </PopoverTrigger>
+                              <PopoverContent align="end" className="w-48 p-1">
+                                <div role="menu" aria-label={`Actions for ${row.name}`} className="text-left">
+                                  {row.status === 'active' && <MenuItem icon={<Pause className="h-4 w-4" />} label="Pause" onClick={() => { setMenu(null); setPending({ row, action: 'pause' }); }} />}
+                                  {row.status === 'paused' && <MenuItem icon={<Play className="h-4 w-4" />} label="Resume" disabled={!data.dispatcherEnabled} onClick={() => void run(row, 'resume')} />}
+                                  <MenuItem icon={<Copy className="h-4 w-4" />} label="Duplicate" onClick={() => void run(row, 'duplicate')} />
+                                  {graph && row.status !== 'archived' && <MenuItem icon={<Archive className="h-4 w-4" />} label="Archive" onClick={() => { setMenu(null); setPending({ row, action: 'archive' }); }} />}
+                                  {graph && row.status === 'archived' && <MenuItem icon={<ArchiveRestore className="h-4 w-4" />} label="Unarchive" onClick={() => void run(row, 'unarchive')} />}
+                                  <MenuItem icon={<Trash2 className="h-4 w-4 text-red-500" />} label="Delete" danger onClick={() => { setMenu(null); setPending({ row, action: 'delete' }); }} />
+                                </div>
+                              </PopoverContent>
+                            </Popover>
                           )}
                         </div>
-                        {menu === row.id && (
-                          <div role="menu" className="absolute right-3 top-10 z-20 w-48 rounded-lg border border-slate-200 bg-white py-1 text-left shadow-lg dark:border-[#334155] dark:bg-[#111B2E]" onMouseLeave={() => setMenu(null)}>
-                            {row.status === 'active' && <MenuItem icon={<Pause className="h-4 w-4" />} label="Pause" onClick={() => { setMenu(null); setPending({ row, action: 'pause' }); }} />}
-                            {row.status === 'paused' && <MenuItem icon={<Play className="h-4 w-4" />} label="Resume" disabled={!data.dispatcherEnabled} onClick={() => void run(row, 'resume')} />}
-                            <MenuItem icon={<Copy className="h-4 w-4" />} label="Duplicate" onClick={() => void run(row, 'duplicate')} />
-                            {graph && row.status !== 'archived' && row.status !== 'draft' && <MenuItem icon={<Archive className="h-4 w-4" />} label="Archive" onClick={() => { setMenu(null); setPending({ row, action: 'archive' }); }} />}
-                            {graph && row.status === 'archived' && <MenuItem icon={<ArchiveRestore className="h-4 w-4" />} label="Unarchive" onClick={() => void run(row, 'unarchive')} />}
-                            <MenuItem icon={<Trash2 className="h-4 w-4 text-red-500" />} label="Delete" danger onClick={() => { setMenu(null); setPending({ row, action: 'delete' }); }} />
-                          </div>
-                        )}
                       </td>
                     </tr>
                   );

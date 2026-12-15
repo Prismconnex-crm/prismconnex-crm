@@ -160,6 +160,29 @@ export class SequenceGraphRepository {
     }, { timeout: 20000 });
   }
 
+  /**
+   * Reply watch: claims one recipient who finished the flow in the last
+   * `windowDays` (at least an hour ago) and is due a mailbox check. The claim
+   * itself moves "nextAt" forward by `everyHours`, so concurrent workers never
+   * check the same person twice and a failed check simply waits for the next
+   * slot. Read-only towards the prospect: nothing is ever sent from here.
+   */
+  static async claimReplyWatch(windowDays = 14, everyHours = 12): Promise<GraphClaim | null> {
+    return prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ recipient: GraphRecipient; sequence: GraphSequence }[]>`SELECT row_to_json(r) AS recipient,row_to_json(s) AS sequence FROM "SequenceRecipient" r JOIN "Sequence" s ON s.id=r."sequenceId" AND s."workspaceId"=r."workspaceId" WHERE r.status='completed' AND r."version" IS NOT NULL AND r.context->>'outcome'='completed' AND r."nextAt"<=CURRENT_TIMESTAMP AND r."endedAt"<CURRENT_TIMESTAMP-INTERVAL '1 hour' AND r."endedAt">CURRENT_TIMESTAMP-make_interval(days=>${windowDays}::int) AND s.status IN ('active','completed') AND s.config->>'mode'='graph' ORDER BY r."nextAt" LIMIT 1 FOR UPDATE OF r SKIP LOCKED`;
+      if (!rows[0]) return null;
+      const { recipient, sequence } = json(rows[0]);
+      await tx.$executeRaw`UPDATE "SequenceRecipient" SET "nextAt"=CURRENT_TIMESTAMP+make_interval(hours=>${everyHours}::int) WHERE id=${recipient.id}`;
+      return { sequence, recipient: normalise(recipient) };
+    }, { timeout: 20000 });
+  }
+
+  /** A finished recipient replied after all: record it (only from 'completed', so it happens once). */
+  static async markRepliedAfterCompletion(key: RecipientKey, note: string, context: Record<string, string>): Promise<boolean> {
+    const count = await prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='replied',note=${note},context=${JSON.stringify(context)}::jsonb,"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${key.id} AND "workspaceId"=${key.workspaceId} AND "enrollment"=${key.enrollment} AND status='completed'`;
+    return count > 0;
+  }
+
   static async completedNodes(key: RecipientKey): Promise<Set<string>> {
     const rows = await prisma.$queryRaw<{ nodeId: string }[]>`SELECT "nodeId" FROM "SequenceStepLog" WHERE "workspaceId"=${key.workspaceId} AND "recipientId"=${key.id} AND "enrollment"=${key.enrollment} AND status IN ('succeeded','skipped')`;
     return new Set(rows.map((r) => r.nodeId));
@@ -209,9 +232,14 @@ export class SequenceGraphRepository {
     if (!count) throw new ConflictError('Recipient status changed. Refresh and try again.');
   }
 
-  /** Stops a person's open enrollment in one sequence (Automation "remove from sequence"). */
+  /**
+   * Stops a person's open enrollment in one sequence (Automation "remove from sequence").
+   * Like every terminal stop here it also takes 'processing' rows: the worker's
+   * finish() only writes while the row is still 'processing', so the stop wins and
+   * no later step runs (a step already in flight completes). Pause does not.
+   */
   static async stopByEmail(workspaceId: string, sequenceId: string, email: string, note: string) {
-    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND lower(data->>'email')=${email.trim().toLowerCase()} AND status IN ('active','review','paused')`;
+    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND lower(data->>'email')=${email.trim().toLowerCase()} AND status IN ('active','processing','review','paused')`;
   }
 
   static async stepStatus(key: RecipientKey, nodeId: string): Promise<string | null> {
@@ -229,7 +257,7 @@ export class SequenceGraphRepository {
     await prisma.$transaction(async (tx) => {
       const count = await tx.$executeRaw`UPDATE "Sequence" SET status='deleted',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND config->>'mode'='graph' AND config->>'ownerId'=${ownerId} AND status<>'deleted'`;
       if (!count) throw new NotFoundError('Sequence not found');
-      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence deleted',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','review','paused')`;
+      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence deleted',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','processing','review','paused')`;
     });
   }
 
@@ -254,7 +282,7 @@ export class SequenceGraphRepository {
     await prisma.$transaction(async (tx) => {
       const count = await tx.$executeRaw`UPDATE "Sequence" SET config=jsonb_set(config,'{archivedFrom}',to_jsonb(status)),status='archived',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND id=${id} AND config->>'mode'='graph' AND status IN ('draft','active','paused','completed')`;
       if (!count) throw new ConflictError('Sequence status changed. Refresh and try again.');
-      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence archived',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','review','paused')`;
+      await tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note='Sequence archived',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${id} AND status IN ('active','processing','review','paused')`;
     });
   }
 
@@ -281,7 +309,7 @@ export class SequenceGraphRepository {
     const address = email.trim().toLowerCase();
     return prisma.$transaction(async (tx) => {
       await tx.$executeRaw`INSERT INTO "SequenceSuppression" ("workspaceId","email") VALUES (${workspaceId},${address}) ON CONFLICT DO NOTHING`;
-      return tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},context=jsonb_set(COALESCE(context,'{}'::jsonb),'{outcome}',to_jsonb(${outcome}::text)),"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND lower(data->>'email')=${address} AND status IN ('active','review','paused')`;
+      return tx.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',note=${note},context=jsonb_set(COALESCE(context,'{}'::jsonb),'{outcome}',to_jsonb(${outcome}::text)),"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND lower(data->>'email')=${address} AND status IN ('active','processing','review','paused')`;
     });
   }
 
@@ -290,7 +318,7 @@ export class SequenceGraphRepository {
     if (!ids.length) return 0;
     if (action === 'pause') return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='paused',note='Paused by sequence owner',"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status='active' AND version IS NOT NULL`;
     if (action === 'resume') return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='active',note='Resumed by sequence owner',"nextAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status='paused' AND version IS NOT NULL`;
-    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',cursor=NULL,note='Stopped by sequence owner',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status IN ('active','review','paused') AND version IS NOT NULL`;
+    return prisma.$executeRaw`UPDATE "SequenceRecipient" SET status='stopped',cursor=NULL,note='Stopped by sequence owner',"endedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "workspaceId"=${workspaceId} AND "sequenceId"=${sequenceId} AND id IN (${Prisma.join(ids)}) AND status IN ('active','processing','review','paused') AND version IS NOT NULL`;
   }
 
   /** One page of recipients with search and a status filter. */
