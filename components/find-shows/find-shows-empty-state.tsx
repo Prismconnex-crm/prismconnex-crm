@@ -17,22 +17,22 @@ export function FindShowsEmptyState({
         <SearchX className="size-7" />
       </div>
       <h3 className="mt-6 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-        No events found
+        No matching events found
       </h3>
       <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
         {trimmedQuery ? (
           <>
-            Nothing matches{' '}
+            No event matches{' '}
             <span className="font-semibold text-slate-900 dark:text-white">
               &ldquo;{trimmedQuery}&rdquo;
             </span>
-            . Try a different event name, industry, city, country, or category — or clear the
-            region and category filters.
+            {' '}together with the selected filters. Try another event name, location or category, or
+            remove a filter above.
           </>
         ) : (
           <>
-            Try broadening the country, category, or date range filters to bring more trade shows
-            back into view.
+            No event matches every selected filter. Remove a filter above, or choose another
+            month, location or category.
           </>
         )}
       </p>

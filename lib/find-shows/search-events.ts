@@ -11,13 +11,16 @@ import type { FindShowEvent, FindShowFilters } from '@/types/find-shows';
  *  2. a word of the organizer, city, country (plus aliases such as
  *     "usa"/"uk"), industry/category or venue starts with it. These fields are
  *     never matched mid-word, so "usa" does not match the city Lausanne;
- *  3. it is a whole word of the editorial description — long prose, where a
- *     prefix or substring would match almost every event;
- *  4. or, as a typo fallback when no catalog word even starts with it, it is
+ *  3. or, as a typo fallback when no catalog word even starts with it, it is
  *     within a small edit distance of a catalog word ("norwy" → "norway").
  *
  * Relevance then follows SEARCH_SCORE: title start, title word start, title
- * substring, organizer, city, country, category, venue, description.
+ * substring, organizer, city, country, category, venue.
+ *
+ * The editorial description is deliberately not searched: prose mentions a word
+ * in passing ("the latest technology"), which listed hundreds of events with no
+ * visible connection to the query. What a description says about the industry
+ * is already in the event's categories.
  *
  * Every token must match (AND across fields), so "medical germany" narrows.
  */
@@ -79,7 +82,6 @@ export function getSearchableValues(event: FindShowEvent): string[] {
     // labels (rawCategories) are left out: "engineering" would otherwise match
     // every show the old "Manufacturing & Engineering" bucket swept up.
     ...event.categories,
-    event.description,
   ].filter(Boolean);
 }
 
@@ -94,8 +96,6 @@ type SearchIndex = {
   venue: string;
   /** Every distinct word of the fields above — what tokens prefix-match. */
   coreWords: string[];
-  /** Description words, matched whole-word only. */
-  descriptionWords: Set<string>;
 };
 
 const joinWords = (value: string) => toWords(value).join(' ');
@@ -130,7 +130,6 @@ function getSearchIndex(event: FindShowEvent): SearchIndex {
     coreWords: Array.from(
       new Set([name, organizer, city, ...countryNames, ...categories, venue].join(' ').split(' ').filter(Boolean))
     ),
-    descriptionWords: new Set(toWords(event.description ?? '')),
   };
 
   searchIndexCache.set(event, index);
@@ -245,7 +244,6 @@ function compileQuery(query: string, vocabulary: string[]): CompiledQuery {
 function tokenMatches(index: SearchIndex, { token, corrections }: CompiledToken): boolean {
   if (index.name.includes(token)) return true;
   if (index.coreWords.some((word) => word.startsWith(token))) return true;
-  if (index.descriptionWords.has(token)) return true;
   return corrections.some((word) => index.coreWords.includes(word));
 }
 
@@ -330,8 +328,6 @@ export const SEARCH_SCORE = {
   categoryMatch: 40,
   /** A venue word starts with it — not in the priority list, so it sits just below categories. */
   venueMatch: 35,
-  /** 8. A whole word of the description. */
-  descriptionMatch: 30,
   noMatch: 0,
 } as const;
 
@@ -365,19 +361,15 @@ function scoreCompiled(index: SearchIndex, compiled: CompiledQuery): number {
     const [{ token, corrections }] = compiled.tokens;
     return Math.max(
       phrase,
-      SEARCH_SCORE.descriptionMatch,
       ...[token, ...corrections].map((term) => scoreTerm(index, term))
     );
   }
 
   // Several words that do not land as one phrase: each word scores its best
-  // form (as typed, or a typo correction; a description-only word scores that
-  // floor), and the event gets the average, so every word counts.
+  // form (as typed, or a typo correction), and the event gets the average, so
+  // every word counts.
   const tokenScores = compiled.tokens.map(({ token, corrections }) =>
-    Math.max(
-      SEARCH_SCORE.descriptionMatch,
-      ...[token, ...corrections].map((term) => scoreTerm(index, term))
-    )
+    Math.max(...[token, ...corrections].map((term) => scoreTerm(index, term)))
   );
   const average = tokenScores.reduce((sum, score) => sum + score, 0) / tokenScores.length;
   return Math.max(phrase, Math.round(average));

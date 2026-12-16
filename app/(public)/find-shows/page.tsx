@@ -6,6 +6,7 @@ import {
   findShowEvents,
   findShowStats,
 } from '@/lib/find-shows/catalog';
+import { toPublicFindShowEvents } from '@/lib/find-shows/public-events';
 
 export const metadata: Metadata = {
   title: 'Find Trade Shows | Prismconnex',
@@ -13,10 +14,12 @@ export const metadata: Metadata = {
     'Browse worldwide trade shows, filter by category or month, and view live Eventseye media with resilient fallbacks.',
 };
 
+const publicEvents = toPublicFindShowEvents(findShowEvents);
+
 export default function FindShowsRoute() {
   return (
     <FindShowsPage
-      events={findShowEvents}
+      events={publicEvents}
       categories={findShowCategoryOptions}
       stats={{
         totalEvents: findShowStats.totalEvents,

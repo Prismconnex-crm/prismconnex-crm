@@ -18,12 +18,13 @@ import { CountryFlag } from '@/components/find-shows/country-flag';
 import { findShowsRegions, countryStatsByRegion } from '@/lib/find-shows/catalog';
 import { matchesCategorySearch } from '@/lib/find-shows/categories';
 import {
-  dateRangeLabel,
   draftFromFilters,
   MONTH_NAMES,
-  validateDateRange,
-  type DateRangeDraft,
+  monthYearLabel,
+  resolveMonthYear,
+  type MonthYearDraft,
 } from '@/lib/find-shows/date-range';
+import { withRegion, type LocationCounts } from '@/lib/find-shows/filter-state';
 import {
   createMegaMenuController,
   type MegaMenuController,
@@ -204,11 +205,13 @@ function RegionCard({
 function RegionMegaMenuPopover({
   region,
   filters,
+  locationCounts,
   onFiltersChange,
   menu,
 }: {
   region: FindShowsRegion;
   filters: FindShowFilters;
+  locationCounts: LocationCounts;
   onFiltersChange: (nextFilters: FindShowFilters) => void;
   menu: MegaMenuController & { openId: string | null };
 }) {
@@ -234,7 +237,7 @@ function RegionMegaMenuPopover({
             onClick={() => {
               // Apply parent region filter instantly when clicking
               if (region !== 'All Regions' && filters.region !== region) {
-                onFiltersChange({ ...filters, region, country: '' });
+                onFiltersChange(withRegion(filters, region));
               }
             }}
             className={cn(
@@ -262,6 +265,8 @@ function RegionMegaMenuPopover({
           }}
           onEscapeKeyDown={() => menu.closeNow()}
           className={cn(
+            // Scrolls within the screen: on a phone the country list is taller than the space beside its pill.
+            'max-h-[max(16rem,var(--radix-popover-content-available-height))] overflow-y-auto overscroll-contain',
             'z-[100] w-[95vw] max-w-[1000px] shrink-0 rounded-[28px] border border-white/40 bg-white/95 p-6 shadow-[0_40px_100px_rgba(0,0,0,0.12)] backdrop-blur-3xl outline-none dark:border-white/20 dark:bg-white/90 dark:shadow-[0_40px_200px_rgba(0,0,0,0.5)]',
             megaMenuPanelMotionClass
           )}
@@ -273,7 +278,7 @@ function RegionMegaMenuPopover({
                <button
                  type="button"
                  onClick={() => {
-                   onFiltersChange({ ...filters, region: 'All Regions', country: '' });
+                   onFiltersChange(withRegion(filters, 'All Regions'));
                    menu.closeNow();
                  }}
                  className="text-sm font-bold text-slate-500 transition-colors hover:text-slate-900"
@@ -290,14 +295,9 @@ function RegionMegaMenuPopover({
                     <RegionCard
                       key={subRegion}
                       region={subRegion}
-                      count={
-                        countryStatsByRegion[subRegion]?.reduce(
-                          (acc, curr) => acc + curr.count,
-                          0
-                        ) || 0
-                      }
+                      count={locationCounts[subRegion]?.total ?? 0}
                       onSelect={() => {
-                        onFiltersChange({ ...filters, region: subRegion, country: '' });
+                        onFiltersChange(withRegion(filters, subRegion));
                         menu.closeNow();
                       }}
                     />
@@ -325,6 +325,7 @@ function RegionMegaMenuPopover({
                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                  {countryStatsByRegion[region].map(stat => {
                     const isCountryActive = isActive && filters.country === stat.country;
+                    const count = locationCounts[region]?.countries[stat.country] ?? 0;
                     return (
                       <button
                         key={stat.country}
@@ -334,7 +335,8 @@ function RegionMegaMenuPopover({
                         }}
                         className={cn(
                           "flex w-full items-center gap-2.5 rounded-xl border border-transparent p-2 text-left transition-all hover:bg-slate-100",
-                          isCountryActive && "border-indigo-500/30 bg-indigo-50/80 shadow-sm"
+                          isCountryActive && "border-indigo-500/30 bg-indigo-50/80 shadow-sm",
+                          !count && !isCountryActive && "opacity-50"
                         )}
                       >
                         <CountryFlag country={stat.country} />
@@ -346,7 +348,7 @@ function RegionMegaMenuPopover({
                             {stat.country}
                           </span>
                           <span className="text-[11px] font-bold text-slate-500">
-                            {stat.count} <span className="opacity-80">shows</span>
+                            {count} <span className="opacity-80">shows</span>
                           </span>
                         </div>
                       </button>
@@ -376,64 +378,13 @@ const pillClass = (active: boolean) =>
 const selectClass =
   'h-9 min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-800 outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20';
 
-function MonthYearFields({
-  legend,
-  month,
-  year,
-  years,
-  onMonthChange,
-  onYearChange,
-}: {
-  legend: string;
-  month: number | null;
-  year: number | null;
-  years: number[];
-  onMonthChange: (month: number | null) => void;
-  onYearChange: (year: number | null) => void;
-}) {
-  const toNumber = (value: string) => (value ? Number(value) : null);
-  return (
-    <fieldset>
-      <legend className="mb-1.5 text-xs font-bold uppercase tracking-[0.14em] text-slate-500">{legend}</legend>
-      <div className="grid grid-cols-[1fr_auto] gap-2">
-        <select
-          aria-label={`${legend} month`}
-          value={month ?? ''}
-          onChange={(event) => onMonthChange(toNumber(event.target.value))}
-          className={selectClass}
-        >
-          <option value="">Month</option>
-          {MONTH_NAMES.map((name, index) => (
-            <option key={name} value={index + 1}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={`${legend} year`}
-          value={year ?? ''}
-          onChange={(event) => onYearChange(toNumber(event.target.value))}
-          className={selectClass}
-        >
-          <option value="">Year</option>
-          {years.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </div>
-    </fieldset>
-  );
-}
-
 /**
- * Date Range pill: From/To month and year, applied together. Opens on click
+ * Month & Year pill: one month and one year, applied together. Opens on click
  * only — hover-to-open would close the panel while a native month/year list
  * is showing — but through the shared menu controller, so opening it closes
  * any other open panel.
  */
-function DateRangePopover({
+function MonthYearPopover({
   filters,
   onFiltersChange,
   years,
@@ -444,13 +395,13 @@ function DateRangePopover({
   years: number[];
   menu: MegaMenuController & { openId: string | null };
 }) {
-  const menuId = 'date-range';
+  const menuId = 'month-year';
   const open = menu.openId === menuId;
   const active = Boolean(filters.startMonth && filters.endMonth);
-  const [draft, setDraft] = useState<DateRangeDraft>(() => draftFromFilters(filters.startMonth, filters.endMonth));
+  const [draft, setDraft] = useState<MonthYearDraft>(() => draftFromFilters(filters.startMonth, filters.endMonth));
   const [error, setError] = useState<string | null>(null);
 
-  // Each opening starts from the range currently applied, with no stale error.
+  // Each opening starts from the month and year currently applied, with no stale error.
   useEffect(() => {
     if (open) {
       setDraft(draftFromFilters(filters.startMonth, filters.endMonth));
@@ -458,13 +409,15 @@ function DateRangePopover({
     }
   }, [open, filters.startMonth, filters.endMonth]);
 
-  const update = (patch: Partial<DateRangeDraft>) => {
+  const update = (patch: Partial<MonthYearDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setError(null);
   };
 
+  const toNumber = (value: string) => (value ? Number(value) : null);
+
   const apply = () => {
-    const result = validateDateRange(draft);
+    const result = resolveMonthYear(draft);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -483,10 +436,10 @@ function DateRangePopover({
   return (
     <Popover open={open} onOpenChange={(nextOpen) => (nextOpen ? menu.openNow(menuId) : menu.closeNow())}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label="Filter shows by date range" className={cn('group', pillClass(active))}>
+        <button type="button" aria-label="Filter shows by month and year" className={cn('group', pillClass(active))}>
           <CalendarDays className="size-3.5 shrink-0 opacity-70" />
           <span className="max-w-[180px] truncate sm:max-w-none">
-            {dateRangeLabel(filters.startMonth, filters.endMonth)}
+            {monthYearLabel(filters.startMonth, filters.endMonth)}
           </span>
           <ChevronDown className="size-3.5 shrink-0 opacity-60 transition-transform group-data-[state=open]:rotate-180" />
         </button>
@@ -500,24 +453,34 @@ function DateRangePopover({
           megaMenuPanelMotionClass
         )}
       >
-        <p className="text-sm font-black uppercase tracking-[0.14em] text-slate-950">Date Range</p>
-        <div className="mt-3 space-y-3">
-          <MonthYearFields
-            legend="From"
-            month={draft.fromMonth}
-            year={draft.fromYear}
-            years={years}
-            onMonthChange={(fromMonth) => update({ fromMonth })}
-            onYearChange={(fromYear) => update({ fromYear })}
-          />
-          <MonthYearFields
-            legend="To"
-            month={draft.toMonth}
-            year={draft.toYear}
-            years={years}
-            onMonthChange={(toMonth) => update({ toMonth })}
-            onYearChange={(toYear) => update({ toYear })}
-          />
+        <p className="text-sm font-black uppercase tracking-[0.14em] text-slate-950">Month &amp; Year</p>
+        <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+          <select
+            aria-label="Month"
+            value={draft.month ?? ''}
+            onChange={(event) => update({ month: toNumber(event.target.value) })}
+            className={selectClass}
+          >
+            <option value="">All Months</option>
+            {MONTH_NAMES.map((name, index) => (
+              <option key={name} value={index + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Year"
+            value={draft.year ?? ''}
+            onChange={(event) => update({ year: toNumber(event.target.value) })}
+            className={selectClass}
+          >
+            <option value="">Year</option>
+            {years.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
         </div>
         {error ? (
           <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
@@ -547,17 +510,19 @@ function DateRangePopover({
 
 function FilterFields({
   categories,
-  dateRangeYears,
+  eventYears,
   filters,
   onFiltersChange,
   activeFilterCount,
+  locationCounts,
   onClear,
 }: {
   categories: FindShowFilterOption<FindShowsCategory>[];
-  dateRangeYears: number[];
+  eventYears: number[];
   filters: FindShowFilters;
   onFiltersChange: (nextFilters: FindShowFilters) => void;
   activeFilterCount: number;
+  locationCounts: LocationCounts;
   onClear: () => void;
 }) {
   const [allCategoriesOption, ...categoryOptions] = categories;
@@ -608,6 +573,7 @@ function FilterFields({
             key={region}
             region={region}
             filters={filters}
+            locationCounts={locationCounts}
             onFiltersChange={onFiltersChange}
             menu={menu}
           />
@@ -616,7 +582,7 @@ function FilterFields({
         {/* Separator dot */}
         <span className="mx-1 size-1 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600" />
 
-        <DateRangePopover filters={filters} onFiltersChange={onFiltersChange} years={dateRangeYears} menu={menu} />
+        <MonthYearPopover filters={filters} onFiltersChange={onFiltersChange} years={eventYears} menu={menu} />
 
         {/* All Categories – pill-style popover trigger */}
         <div onMouseEnter={handleCategoryMouseEnter} onMouseLeave={handleCategoryMouseLeave}>
@@ -719,7 +685,7 @@ function FilterFields({
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-200/70 bg-red-50/60 px-4 py-2 text-sm font-medium text-red-600 transition-all duration-200 hover:border-red-300/70 hover:bg-red-50 dark:border-red-400/20 dark:bg-red-400/8 dark:text-red-400 dark:hover:border-red-400/40"
+            className="inline-flex items-center gap-1.5 rounded-full border border-red-200/70 bg-red-50/60 px-4 py-2 text-sm font-medium text-red-600 transition-all duration-200 hover:border-red-300/70 hover:bg-red-50 dark:border-red-400/20 dark:bg-red-400/[0.08] dark:text-red-400 dark:hover:border-red-400/40"
           >
             <X className="size-3.5 shrink-0" />
             Clear All Filters
@@ -732,18 +698,23 @@ function FilterFields({
 
 export function FindShowsFilterBar({
   categories,
-  dateRangeYears,
+  eventYears,
   filters,
   onFiltersChange,
   activeFilterCount,
+  locationCounts,
+  resultCount,
   onClear,
 }: {
   categories: FindShowFilterOption<FindShowsCategory>[];
-  /** Year choices for the Date Range filter. */
-  dateRangeYears: number[];
+  /** Year choices for the Month & Year filter. */
+  eventYears: number[];
   filters: FindShowFilters;
   onFiltersChange: (nextFilters: FindShowFilters) => void;
   activeFilterCount: number;
+  /** Matching events per region and country under the other filters. */
+  locationCounts: LocationCounts;
+  resultCount: number;
   onClear: () => void;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -769,10 +740,11 @@ export function FindShowsFilterBar({
           <div className="hidden md:block">
             <FilterFields
               categories={categories}
-              dateRangeYears={dateRangeYears}
+              eventYears={eventYears}
               filters={filters}
               onFiltersChange={onFiltersChange}
               activeFilterCount={activeFilterCount}
+              locationCounts={locationCounts}
               onClear={onClear}
             />
           </div>
@@ -783,18 +755,24 @@ export function FindShowsFilterBar({
         open={mobileOpen}
         title={`Filters (${activeFilterCount})`}
         onClose={() => setMobileOpen(false)}
+        // Above the site header, which otherwise covers the title and close button; below the filter panels.
+        className="z-[90]"
       >
         <FilterFields
           categories={categories}
-          dateRangeYears={dateRangeYears}
+          eventYears={eventYears}
           filters={filters}
           onFiltersChange={onFiltersChange}
           activeFilterCount={activeFilterCount}
+          locationCounts={locationCounts}
           onClear={() => {
             onClear();
             setMobileOpen(false);
           }}
         />
+        <Button className="mt-6 w-full rounded-full" onClick={() => setMobileOpen(false)}>
+          Show {resultCount.toLocaleString('en-US')} {resultCount === 1 ? 'event' : 'events'}
+        </Button>
       </Drawer>
     </>
   );
