@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { alwaysShowContactIcons, getCompanyContacts, type CompanyContact } from "@/lib/companies/company-contacts";
+import { alwaysShowCompanyIcon, alwaysShowContactIcons, getCompanyContacts, type CompanyContact } from "@/lib/companies/company-contacts";
 import { prospeoTargetFor } from "@/lib/prospeo/pilot";
 import { listStoredExhibitorContacts } from "@/lib/contact-discovery/people-store";
 import { findShowEventsBySlug } from "@/lib/find-shows/catalog";
@@ -216,6 +216,8 @@ export async function loadExhibitorProfile(id: string, viewer: ExhibitorProfileV
     prospeoEnabled: !!prospeoTargetFor(exhibitor.id),
     // Show LinkedIn + paper-plane on every row, inert where no URL exists.
     contactIconsAlways: alwaysShowContactIcons(domain, exhibitor.companyName, exhibitor.id, exhibitor.eventSlug),
+    // Same for the Company LinkedIn logo.
+    companyIconAlways: alwaysShowCompanyIcon(exhibitor.eventSlug),
     company,
     matchedBy: company ? (domain && company.domain?.toLowerCase() === domain ? "domain" : "name") : null,
   };

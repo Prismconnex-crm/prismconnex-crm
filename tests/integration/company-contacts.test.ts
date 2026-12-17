@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alwaysShowCompanyIcon,
   alwaysShowContactIcons,
   getCompanyContacts,
   type DirectoryContact,
@@ -351,6 +352,43 @@ describe("company contacts", () => {
     expect(alwaysShowContactIcons(null, "Linde Engineering", "x1", "carbon-capture-technology-conference-and-expo-europe-hamburg-2026-10-20")).toBe(true);
     expect(alwaysShowContactIcons("example.com", "Tobler AG", "x2", "baumag-baumaschinen-messe-lucerne-2027-01-21")).toBe(true);
     expect(alwaysShowContactIcons("example.com", "Tobler AG", "x2", "baumag-2028")).toBe(false);
+  });
+
+  it("gives events #91–#150 the icon rule and a mailto paper-plane where the contact has an email", () => {
+    const compamed = "compamed-dusseldorf-2026-11-16";
+    expect(alwaysShowContactIcons("example-med.de", "Example Med GmbH", "x3", compamed)).toBe(true);
+    const directory = {
+      firstName: null, lastName: null, designation: null, email: null, phone: null, country: null,
+      personLinkedInUrl: null, companyLinkedInUrl: null, companyName: "Example Med GmbH", id: "x3",
+    };
+    const stored = [
+      { fullName: "Anna Beispiel", jobTitle: "CEO", email: "anna@example-med.de", personLinkedInUrl: null },
+      { fullName: "Ben Muster", jobTitle: "Head of Sales", email: null, personLinkedInUrl: null },
+    ] as never[];
+    const onEvent = getCompanyContacts("example-med.de", { ...directory, eventSlug: compamed }, stored)!;
+    expect(onEvent.find((c) => c.fullName === "Anna Beispiel")?.messagingUrl).toBe("mailto:anna@example-med.de");
+    expect(onEvent.find((c) => c.fullName === "Ben Muster")?.messagingUrl ?? null).toBeNull();
+    // Events #151–#227 use the same rule; BETT keeps its own.
+    expect(alwaysShowContactIcons(null, "Oterra", "x4", "fi-europe-food-ingredients-europe-frankfurt-2026-11-17")).toBe(true);
+    const fiEurope = getCompanyContacts("example-med.de", { ...directory, eventSlug: "fi-europe-food-ingredients-europe-frankfurt-2026-11-17" }, stored)!;
+    expect(fiEurope.find((c) => c.fullName === "Anna Beispiel")?.messagingUrl).toBe("mailto:anna@example-med.de");
+    const bett = getCompanyContacts("example-med.de", { ...directory, eventSlug: "bett-show-london-2027-01-20" }, stored)!;
+    expect(bett.find((c) => c.fullName === "Anna Beispiel")?.messagingUrl ?? null).toBeNull();
+    // The same company at another show keeps the inert paper-plane.
+    const elsewhere = getCompanyContacts("example-med.de", { ...directory, eventSlug: "some-other-show-2027" }, stored)!;
+    expect(elsewhere.find((c) => c.fullName === "Anna Beispiel")?.messagingUrl ?? null).toBeNull();
+  });
+
+  it("shows all three logos on every People tab of events #151–#250, and leaves BETT alone", () => {
+    const glasstec = "glasstec-dusseldorf-2026-10-20";
+    expect(alwaysShowContactIcons(null, "Any Glass GmbH", "x5", glasstec)).toBe(true);
+    expect(alwaysShowCompanyIcon(glasstec)).toBe(true);
+    // One of the first 36 events of the same scope.
+    expect(alwaysShowCompanyIcon("fakuma-friedrichshafen-2026-10-12")).toBe(true);
+    expect(alwaysShowCompanyIcon("bett-show-london-2027-01-20")).toBe(false);
+    // The Chicago 2027 Greenbuild listing is not the authorised New York 2026 edition.
+    expect(alwaysShowCompanyIcon("greenbuild-expo-chicago-il-2027-10-19")).toBe(false);
+    expect(alwaysShowCompanyIcon(null)).toBe(false);
   });
 
   it("imports all 6 4Matrix contacts with individual LinkedIn URLs and folds in the directory contact", () => {

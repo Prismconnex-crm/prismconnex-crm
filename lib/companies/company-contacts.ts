@@ -678,6 +678,8 @@ export type DirectoryContact = {
   companyName: string;
   /** EventExhibitor.id — lets EXHIBITOR_ID_FALLBACKS pick one show's record when several share a name. */
   id?: string;
+  /** EventExhibitor.eventSlug — lets event-level rules (PAPER_PLANE_MAILTO_EVENTS) apply. */
+  eventSlug?: string | null;
 };
 
 /** Case- and punctuation-insensitive; keeps non-Latin letters (no `u` flag — tsconfig has no target). */
@@ -1000,7 +1002,198 @@ const ALWAYS_SHOW_CONTACT_ICONS = new Set([
  * verified LinkedIn URL (owner's 2026-12-14 instruction). Matched by event slug
  * so the rule never leaks to the same company exhibiting at another show.
  */
+/**
+ * Events #91–#150 contact discovery (2026-12-14): every People tab on these
+ * shows the LinkedIn + paper-plane pair, and the paper-plane takes the
+ * existing mailto: action wherever the contact has an email (inert otherwise).
+ * Shared exhibitor lists appear once: futurecom carries #91, tech-show-paris
+ * carries #104/#106/#128, de-groene-sector #129/#130, cpm-collection #122/#142.
+ */
+const BATCH_60_EVENTS = [
+  "futurecom-sao-paulo-2026-10-06",
+  "care-show-birmingham-birmingham-2026-10-07",
+  "care-show-london-london-2027-04-14",
+  "carrefour-europeen-du-patchwork-sainte-marie-aux-mines-2026-09-17",
+  "ccr-london-2026-10-01",
+  "central-kentucky-home-and-garden-show-lexington-ky-2027-04-09",
+  "centrestage-hong-kong-2026-09-02",
+  "chemuk-expo-birmingham-2027-05-19",
+  "chillventa-nuremberg-2026-10-13",
+  "circular-tech-expo-farnborough-2026-10-13",
+  "classic-expo-salzburg-salzburg-2026-10-16",
+  "climate-world-moscow-moscow-2026-11-10",
+  "tech-show-paris-paris-2026-11-18",
+  "tech-week-singapore-singapore-2026-09-29",
+  "coffee-fest-chicago-chicago-il-2027-06-11",
+  "coffee-fest-dallas-fort-worth-fort-worth-tx-2026-10-17",
+  "coffee-fest-new-york-new-york-ny-2027-03-07",
+  "commercial-vehicle-show-birmingham-2027-04-20",
+  "compamed-dusseldorf-2026-11-16",
+  "concrete-expo-birmingham-2027-03-23",
+  "concrete-show-south-america-sao-paulo-2026-08-25",
+  "congres-atec-its-france-les-rencontres-de-la-mobilite-intelligente-montrouge-2027-01-19",
+  "cosme-tech-osaka-osaka-2026-09-30",
+  "cosme-week-osaka-osaka-2026-09-30",
+  "cosmetic-360-paris-2026-10-14",
+  "cphi-americas-miami-fl-2027-05-25",
+  "cphi-europe-milan-2026-10-06",
+  "cphi-india-new-delhi-2026-11-23",
+  "cphi-middle-east-riyadh-2026-12-14",
+  "cpm-collection-premiere-moscow-moscow-2026-09-01",
+  "creativa-barcelona-barcelona-2026-11-05",
+  "curve-montreal-montreal-qc-2027-07-01",
+  "cwieme-berlin-berlin-2027-05-11",
+  "cyber-security-world-asia-singapore-2026-09-29",
+  "data-centre-world-asia-singapore-2026-09-29",
+  "de-groene-sector-vakbeurs-hardenberg-2027-01-19",
+  "decorex-international-london-2026-10-11",
+  "deepwater-operations-galveston-tx-2026-11-03",
+  "dentex-brussels-2026-10-01",
+  "dentistry-show-london-london-2026-10-09",
+  "designcon-santa-clara-ca-2027-02-02",
+  "devlearn-las-vegas-nv-2026-11-04",
+  "digital-dealer-conference-expo-las-vegas-nv-2026-09-22",
+  "display-week-sid-2027-05-01",
+  "dkm-konzepte-and-losungen-dortmund-2026-10-27",
+  "downtown-raleigh-home-show-raleigh-nc-2027-01-22",
+  "drema-poznan-2026-09-08",
+  "drone-expo-london-2026-09-29",
+  "dts-dental-technology-showcase-birmingham-2027-05-14",
+  "dutch-pork-and-poultry-expo-hardenberg-2026-10-14",
+  "e-tech-expo-tashkent-2026-11-10",
+  "eastern-canadian-fisheries-expo-yarmouth-ns-2027-01-22",
+  "ecommerce-expo-asia-singapore-2027-04-07",
+  "edmonton-boat-and-sportsmen-s-show-edmonton-ab-2027-03-11",
+];
+
+/**
+ * Events #151–#227 contact discovery (2026-12-14): the 36 events whose People
+ * tabs received contacts. Same rule as BATCH_60_EVENTS (both icons on every
+ * row; paper-plane = mailto: where the contact has an email). BETT is not here.
+ */
+const BATCH_77_EVENTS = [
+  "edmonton-fall-home-show-edmonton-ab-2026-10-16",
+  "electronica-munich-2026-11-10",
+  "elektronikmassan-stockholm-2027-04-14",
+  "empack-and-logistics-and-automation-porto-porto-2027-04-28",
+  "empack-ghent-ghent-2026-09-22",
+  "empack-madrid-madrid-2026-11-11",
+  "empack-stockholm-stockholm-2026-09-30",
+  "empack-zurich-zurich-2027-01-27",
+  "environments-for-aging-conference-expo-charlotte-nc-2027-04-12",
+  "estetika-brussels-2026-10-10",
+  "eurasia-door-fair-istanbul-2026-11-21",
+  "eurasia-glass-fair-istanbul-2026-11-21",
+  "eurasia-packaging-istanbul-istanbul-2026-10-13",
+  "eurasia-window-fair-istanbul-2026-11-21",
+  "euro-defence-expo-essen-2026-09-22",
+  "eurocis-dusseldorf-2027-02-16",
+  "expocasa-torino-torino-2026-10-01",
+  "expovet-lebbeke-2026-10-24",
+  "fakuma-friedrichshafen-2026-10-12",
+  "fastener-fair-eurasia-istanbul-2026-09-17",
+  "fastfood-and-cafe-and-restaurant-expo-goteborg-gothenburg-2026-09-16",
+  "fastfood-and-cafe-and-restaurant-expo-helsinki-helsinki-2027-01-13",
+  "fi-europe-food-ingredients-europe-frankfurt-2026-11-17",
+  "fi-india-food-ingredients-india-mumbai-2026-08-26",
+  "fi-south-america-sao-paulo-2026-08-04",
+  "fire-show-sao-paulo-2026-10-06",
+  "fisp-sao-paulo-2026-10-06",
+  "florian-dresden-2026-10-08",
+  "flowers-expo-moscow-2026-09-07",
+  "flowers-expo-russia-moscow-2026-09-07",
+  "flowersexpo-moscow-2026-09-07",
+  "fmb-messe-bad-salzuflen-2026-11-03",
+  "foire-internationale-de-saint-etienne-saint-etienne-2026-09-18",
+  "forum-franchise-cote-d-azur-mandelieu-la-napoule-2026-11-17",
+  "forum-franchise-grand-ouest-nantes-2026-09-17",
+  "forum-franchise-lyon-lyon-2026-10-08",
+];
+
+/**
+ * Events #151–#250 contact discovery (2026-12-17): the whole authorised scope, so
+ * every People tab on these shows follows one rule: both contact icons and the
+ * company LinkedIn logo on every row, inert where no verified URL exists.
+ * #153, #154 and #191 have no CRM exhibitor list, so no slug. BETT is not here.
+ */
+const BATCH_100_EVENTS = [
+  ...BATCH_77_EVENTS,
+  "edmonton-renovation-show-edmonton-ab-2027-01-29",
+  "ekonomi-and-foretag-stockholm-2026-09-23",
+  "electricity-transformation-canada-toronto-on-2026-10-19",
+  "electronic-asia-hong-kong-2026-10-13",
+  "elektronikmassan-stockholm-stockholm-2027-04-14",
+  "elmassan-stockholm-stockholm-2026-10-14",
+  "embedded-world-north-america-anaheim-ca-2026-09-22",
+  "enviropro-strasbourg-strasbourg-2026-10-07",
+  "equip-expo-louisville-ky-2026-10-21",
+  "equiphotel-paris-paris-2026-11-02",
+  "euro-blech-hannover-2026-10-20",
+  "exhibitor-live-denver-co-2027-02-14",
+  "expolux-sao-paulo-2026-09-15",
+  "expoprotection-paris-2026-11-03",
+  "facts-comic-con-ghent-2026-10-31",
+  "farm-business-innovation-birmingham-2026-11-04",
+  "farm-progress-show-boone-ia-2026-09-01",
+  "farmaforum-madrid-2026-09-22",
+  "fashion-sourcing-tokyo-tokyo-2026-10-07",
+  "fashionex-carpi-2026-11-01",
+  "fastener-fair-stuttgart-stuttgart-2027-04-06",
+  "fastighetsmassan-stockholm-stockholm-2027-03-10",
+  "fdic-fire-departments-instructors-conference-indianapolis-in-2027-04-12",
+  "feriarte-madrid-2026-11-21",
+  "fiaa-madrid-2026-09-22",
+  "fibo-cologne-2027-04-08",
+  "adhesion-and-bonding-expo-tokyo-chiba-2026-09-30",
+  "fitur-madrid-2027-01-20",
+  "foire-bernoise-du-vin-bern-2026-10-09",
+  "foire-de-montlucon-montlucon-2026-10-03",
+  "foire-du-livre-de-bruxelles-brussels-2027-03-18",
+  "foire-internationale-de-chatou-chatou-2026-09-25",
+  "foire-internationale-de-grenoble-grenoble-2026-10-30",
+  "food-hotel-tech-paris-paris-2027-03-31",
+  "forum-piscine-bologna-2027-02-10",
+  "fredericton-home-show-fredericton-nb-2027-04-09",
+  "fruit-attraction-sao-paulo-sao-paulo-2027-04-06",
+  "wmf-china-international-furniture-machinery-and-woodworking-machinery-fair-shanghai-shanghai-2026-09-05",
+  "future-lighting-gorinchem-2026-11-18",
+  "futurebuild-belgium-brussels-2027-01-27",
+  "futurecom-sao-paulo-2026-10-06",
+  "futurmoda-alicante-2026-10-14",
+  "g2e-global-gaming-expo-las-vegas-nv-2026-09-28",
+  "gardex-chiba-2026-10-07",
+  "gaudeamus-bratislava-bratislava-2026-10-06",
+  "gaudeamus-brno-brno-2026-10-20",
+  "gaudeamus-kosice-kosice-2026-09-22",
+  "gaudeamus-nitra-nitra-2026-11-03",
+  "general-practice-conference-and-exhibition-brisbane-brisbane-2026-09-12",
+  "gitex-global-dubai-2026-12-07",
+  "glasstec-dusseldorf-2026-10-20",
+  "global-produce-and-floral-show-orlando-fl-2026-10-15",
+  "going-global-live-london-london-2026-11-11",
+  "grand-pavois-de-la-rochelle-la-rochelle-2026-09-22",
+  "grand-strand-gift-and-resort-merchandise-show-myrtle-beach-sc-2026-12-07",
+  "grassimesse-leipzig-2026-10-23",
+  "great-american-outdoor-show-harrisburg-pa-2027-02-06",
+  "greater-charlotte-home-landscape-show-concord-nc-2027-01-22",
+  "green-factory-expo-japan-nagoya-nagoya-2026-11-25",
+  "green-ghent-ghent-2026-09-27",
+  "greenbuild-expo-new-york-ny-2026-10-20",
+];
+
+/** Events whose paper-plane is the mailto: action for every contact with an email. */
+const PAPER_PLANE_MAILTO_EVENTS = new Set([...BATCH_60_EVENTS, ...BATCH_100_EVENTS]);
+
+/** Events whose Company LinkedIn column keeps its logo (inert) on rows without a company page. */
+const ALWAYS_SHOW_COMPANY_ICON_EVENTS = new Set(BATCH_100_EVENTS);
+
+export function alwaysShowCompanyIcon(eventSlug?: string | null): boolean {
+  return !!eventSlug && ALWAYS_SHOW_COMPANY_ICON_EVENTS.has(eventSlug);
+}
+
 const ALWAYS_SHOW_CONTACT_ICONS_EVENTS = new Set([
+  ...BATCH_60_EVENTS,
+  ...BATCH_100_EVENTS,
   "100-technobuild-yekaterinburg-2026-09-29",
   "aaos-annual-meeting-las-vegas-nv-2027-03-03",
   // Batch-50 contact discovery (2026-12-14): the 20 events whose People tabs
@@ -1152,7 +1345,10 @@ export function getCompanyContacts(
     for (const contact of contacts) contact.company = companyOverride;
   }
 
-  if (PAPER_PLANE_MAILTO.has(domain.toLowerCase())) {
+  if (
+    PAPER_PLANE_MAILTO.has(domain.toLowerCase()) ||
+    (directory?.eventSlug && PAPER_PLANE_MAILTO_EVENTS.has(directory.eventSlug))
+  ) {
     for (const contact of contacts) {
       if (blank(contact.messagingUrl) && !blank(contact.email)) {
         contact.messagingUrl = `mailto:${contact.email!.trim()}`;

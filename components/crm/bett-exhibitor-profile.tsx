@@ -131,6 +131,7 @@ type ProfileResponse = {
   contacts?: CompanyContactView[] | null;
   /** Show the LinkedIn + paper-plane pair on every row, inert where no URL exists. */
   contactIconsAlways?: boolean;
+  companyIconAlways?: boolean;
   /** Prospeo pilot: show the fetch/review/import panel on the People tab. */
   prospeoEnabled?: boolean;
   company: CompanyMatch | null;
@@ -879,6 +880,7 @@ export function BettExhibitorProfile({
               <CompanyPeopleTable
                 contacts={data.contacts}
                 alwaysShowIcons={data.contactIconsAlways}
+                alwaysShowCompanyIcon={data.companyIconAlways}
                 limit={COMPANY_PEOPLE_PREVIEW}
                 viewMoreHref={companyPeopleHref(exhibitor.id, exhibitor.name)}
                 exhibitorId={exhibitor.id}

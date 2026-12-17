@@ -104,11 +104,11 @@ function LinkedInButton({ url, label }: { url: string; label: string; brand?: bo
 }
 
 /** LinkedIn mark with no link behind it — same button, same colour, just not clickable. */
-function LinkedInUnavailable({ name }: { name: string }) {
+function LinkedInUnavailable({ name, kind = "profile" }: { name: string; kind?: "profile" | "page" }) {
   return (
     <span
       aria-disabled="true"
-      title={`No LinkedIn profile available for ${name}`}
+      title={`No LinkedIn ${kind} available for ${name}`}
       className={`${ICON_BUTTON} ${ICON_BUTTON_INERT} ${CONTACT_LINKEDIN_COLOR}`}
     >
       <LinkedInGlyph />
@@ -165,6 +165,7 @@ const CELL = "whitespace-nowrap px-4 text-[13px] font-medium text-slate-700 dark
 export function CompanyPeopleTable({
   contacts,
   alwaysShowIcons = false,
+  alwaysShowCompanyIcon = false,
   limit,
   viewMoreHref,
   exhibitorId,
@@ -173,6 +174,8 @@ export function CompanyPeopleTable({
   contacts: CompanyContactView[];
   /** Keep both contact icons on rows without a LinkedIn URL (inert) instead of "-". */
   alwaysShowIcons?: boolean;
+  /** Keep the company LinkedIn logo on rows without a company page (inert) instead of "-". */
+  alwaysShowCompanyIcon?: boolean;
   /** Show at most this many rows; with `viewMoreHref`, a "View more" link covers the rest. */
   limit?: number;
   viewMoreHref?: string;
@@ -254,6 +257,8 @@ export function CompanyPeopleTable({
                       label={`${contact.company ?? "Company"} on LinkedIn`}
                       brand
                     />
+                  ) : alwaysShowCompanyIcon ? (
+                    <LinkedInUnavailable name={contact.company ?? "this company"} kind="page" />
                   ) : (
                     <Empty />
                   )}
