@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Bookmark, ChevronDown, Filter, UploadCloud, Users, X } from "lucide-react";
+import { Activity, Bookmark, ChevronDown, Filter, UploadCloud, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PeopleFilterSidebar } from "@/components/people/people-filter-sidebar";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
@@ -12,6 +12,7 @@ import { PeopleBulkToolbar } from "@/components/people/people-bulk-toolbar";
 import { PeopleDetailSlideover } from "@/components/people/people-detail-slideover";
 import { useSavedPeople } from "@/lib/people/saved-store";
 import { paramsToFilters, serializePeopleQuery, type PeopleFacets } from "@/lib/people/filters";
+import { SOURCE_LABELS } from "@/lib/people/vocabulary";
 import {
   emptyPeopleFilters,
   type PeopleFilters,
@@ -243,6 +244,32 @@ export function PeopleSection() {
             ) : null}
           </button>
         ))}
+      </div>
+
+      {/* Slim data-source strip, between the header and the two panels. */}
+      <div className="flex flex-col items-stretch gap-3 rounded-[12px] md:gap-6 border border-slate-200 bg-white px-5 py-3 shadow-sm md:flex-row dark:border-[#22304A] dark:bg-[#111B2E]">
+        <div className="flex min-w-0 w-full flex-1 flex-col justify-center border-slate-200 md:border-r md:pr-6 dark:border-[#22304A]">
+          <p className="mb-1 text-[12px] font-medium text-slate-500 dark:text-slate-400">
+            Data source
+          </p>
+          <div className="flex items-center gap-2">
+            <UploadCloud className="size-4 text-indigo-500" />
+            <p className="min-w-0 text-[14px] font-semibold text-slate-900 md:truncate dark:text-white">
+              {stats && stats.sources.length > 0
+                ? stats.sources.map((source) => SOURCE_LABELS[source] ?? source).join(" / ")
+                : "—"}
+            </p>
+          </div>
+        </div>
+        <div className="flex w-full flex-col justify-center md:w-auto md:shrink-0">
+          <p className="mb-1 text-[12px] font-medium text-slate-500 dark:text-slate-400">
+            Last Fetched
+          </p>
+          <p className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-900 dark:text-white">
+            <Activity className="size-3.5 text-emerald-500" />
+            {stats?.lastFetchedAt || "—"}
+          </p>
+        </div>
       </div>
 
       {loadError ? (

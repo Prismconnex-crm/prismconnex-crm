@@ -40,11 +40,29 @@ export function searchFiltersFor(target: ProspeoTarget): Record<string, unknown>
   return { company: { websites: { include: [target.domain], exclude: [] } } };
 }
 
-/** Whether a result's current company is the target company (domain or LinkedIn page). */
+/**
+ * Whether a company (by domain and LinkedIn page) is the target company.
+ *
+ * The LinkedIn page is the stricter identity and wins when both sides have
+ * one: AWS exhibits with aws.amazon.com and /company/amazon-web-services, and
+ * a search on amazon.com returns Amazon staff on /company/amazon — same
+ * domain, different company, so they are rejected. Otherwise a matching
+ * domain or a matching LinkedIn page is enough.
+ */
+export function companyMatchesTarget(
+  company: { domain: string | null; linkedInSlug: string | null },
+  target: Pick<ProspeoTarget, "domain" | "companyLinkedInSlug">
+): boolean {
+  if (company.linkedInSlug && target.companyLinkedInSlug) return company.linkedInSlug === target.companyLinkedInSlug;
+  return !!company.domain && company.domain === target.domain;
+}
+
+/** Whether a result's current company is the target company (see companyMatchesTarget). */
 export function resultBelongsTo(result: ProspeoSearchResult, target: ProspeoTarget): boolean {
   const company = result.company;
   if (!company) return false;
-  if (companyDomainOf(company) === target.domain) return true;
-  const slug = linkedInCompanyKey(company.linkedin_url);
-  return !!slug && !!target.companyLinkedInSlug && slug === target.companyLinkedInSlug;
+  return companyMatchesTarget(
+    { domain: companyDomainOf(company), linkedInSlug: linkedInCompanyKey(company.linkedin_url) },
+    target
+  );
 }

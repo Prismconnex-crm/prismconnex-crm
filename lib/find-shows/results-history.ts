@@ -3,7 +3,7 @@ import { parseResultsState, resultsSearch, type FindShowsResultsState } from '@/
 /**
  * Which Find Shows actions become browser history entries, so one Back click is one previous results state:
  *
- *   commit  — a filter action (region, country, category, date range, clear): a new entry.
+ *   commit  — a filter action (region, country, category, month & year, clear): a new entry.
  *   type    — search typing: the first keystroke opens one entry, the rest of that typing burst replaces it,
  *             so Back undoes the whole search rather than a letter at a time.
  *   update  — not a navigation ("Load more", re-running the same search): rewrites the current entry.

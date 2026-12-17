@@ -121,17 +121,11 @@ describe('find shows search — matching', () => {
     expect(matchesSearchQuery(event, 'zzzz')).toBe(false);
   });
 
-  it('searches venue, organizer and the description too', () => {
+  it('searches venue and organizer, but never the description', () => {
     expect(matchesSearchQuery(event, 'messe')).toBe(true); // venue/organizer
     expect(matchesSearchQuery(event, 'gmbh')).toBe(true); // organizer
-    expect(matchesSearchQuery(event, 'forum')).toBe(true); // description
-    expect(getSearchableValues(event)).toContain(event.description);
-  });
-
-  it('matches the description on whole words only, so prose does not match everything', () => {
-    expect(matchesSearchQuery(event, 'medicine')).toBe(true);
-    expect(matchesSearchQuery(event, 'medicin')).toBe(false); // prefix of a description-only word
-    expect(matchesSearchQuery(event, 'orld')).toBe(false);
+    expect(matchesSearchQuery(event, 'forum')).toBe(false); // description only
+    expect(getSearchableValues(event)).not.toContain(event.description);
   });
 
   it('matches the title anywhere, but every other field only at word starts', () => {
@@ -272,7 +266,7 @@ describe('find shows search — relevance scoring', () => {
       ...overrides,
     });
 
-  it('scores the eight priorities exactly as specified', () => {
+  it('scores the priorities exactly as specified', () => {
     expect(scoreEventForQuery(at('a', { name: 'PACKAGING INNOVATIONS' }), 'p')).toBe(SEARCH_SCORE.titleStartsWith); // 1
     expect(scoreEventForQuery(at('b', { name: 'CINE GEAR EXPO - ATLANTA' }), 'expo')).toBe(
       SEARCH_SCORE.titleWordStartsWith
@@ -289,12 +283,12 @@ describe('find shows search — relevance scoring', () => {
       SEARCH_SCORE.categoryMatch
     ); // 7
     expect(scoreEventForQuery(at('h', { name: 'FAIR', description: 'Held near Oslo' }), 'oslo')).toBe(
-      SEARCH_SCORE.descriptionMatch
-    ); // 8
+      SEARCH_SCORE.noMatch
+    ); // a description mention is not a match
     expect(scoreEventForQuery(at('i', { name: 'FAIR' }), 'zzzz')).toBe(SEARCH_SCORE.noMatch);
   });
 
-  it('orders the tiers strictly: title start > title word > title substring > organizer > city > country > category > description', () => {
+  it('orders the tiers strictly: title start > title word > title substring > organizer > city > country > category, a description mention last', () => {
     const events = [
       at('description', { name: 'FAIR H', description: 'The China market' }),
       at('category', { name: 'FAIR G', categories: ['China Trade' as never] }),

@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/db/prisma";
+import { DEFAULT_MEMBERSHIP_ORDER } from "./membership-order";
 import { getSessionPayload } from "./session";
+import { WorkspaceProvisioningService } from "@/services/workspace-provisioning.service";
+
+export { DEFAULT_MEMBERSHIP_ORDER };
 
 export type TenantContext = {
     userId: string;
@@ -22,51 +26,52 @@ async function findSessionUser(sub: string, email: string) {
     if (UUID_PATTERN.test(sub)) {
         const byAuthId = await prisma.user.findUnique({
             where: { supabaseUserId: sub },
-            include: { memberships: true },
+            include: { memberships: { orderBy: [...DEFAULT_MEMBERSHIP_ORDER] } },
         });
         if (byAuthId) return byAuthId;
     }
 
     return prisma.user.findUnique({
         where: { email },
-        include: { memberships: true },
+        include: { memberships: { orderBy: [...DEFAULT_MEMBERSHIP_ORDER] } },
     });
 }
 
+/**
+ * The signed-in user's tenant. Never null for a signed-in session with an
+ * email: a user with no CRM record or no workspace yet (mock sign-in, a new
+ * account, a session minted before auto-provisioning) gets their default
+ * workspace created here, so every workspace-scoped feature works at once.
+ * Returns null only when there is no session.
+ */
 export async function resolveTenant(): Promise<TenantContext | null> {
     const payload = await getSessionPayload();
     if (!payload || !payload.sub || !payload.email) return null;
 
     const email = payload.email as string;
     const user = await findSessionUser(payload.sub as string, email);
+    const membership = user?.memberships[0];
 
-    if (!user || user.memberships.length === 0) return null;
+    if (user && membership) {
+        return { userId: user.id, email, workspaceId: membership.workspaceId, role: membership.role as string };
+    }
 
-    const defaultMembership = user.memberships[0];
-
-    return {
-        userId: user.id,
+    const provisioned = await WorkspaceProvisioningService.ensureDefaultWorkspace({
+        supabaseUserId: payload.sub as string,
         email,
-        workspaceId: defaultMembership.workspaceId,
-        role: defaultMembership.role as string,
-    };
+    });
+    return { userId: provisioned.userId, email, workspaceId: provisioned.workspaceId, role: provisioned.role };
 }
 
 /**
- * Whether this user already has a workspace, and which one.
+ * The workspace a sign-in lands in, attaching or creating it if needed.
  *
- * Used at sign-in to set the pcx_onboarded cookie correctly. Before Supabase
- * Auth, sign-in always wrote `pcx_onboarded=false`, which was harmless because
- * sign-in never actually authenticated anyone. Now that it does, sending a
- * returning user back through /onboarding would create a second Workspace and
- * Membership on every login.
+ * Every sign-in route calls this before minting the session, so a user always
+ * arrives with a workspace (and its free tier) and is never sent through a
+ * workspace-setup step. `onboarded` is therefore always true; it stays in the
+ * return shape because the routes write it to the pcx_onboarded cookie.
  */
-export async function resolveOnboardingState(params: { supabaseUserId: string; email: string }) {
-    const user = await findSessionUser(params.supabaseUserId, params.email);
-    const membership = user?.memberships[0];
-
-    return {
-        onboarded: Boolean(membership),
-        workspaceId: membership?.workspaceId ?? "",
-    };
+export async function resolveOnboardingState(params: { supabaseUserId: string | null; email: string; name?: string | null }) {
+    const workspace = await WorkspaceProvisioningService.ensureDefaultWorkspace(params);
+    return { onboarded: true, workspaceId: workspace.workspaceId };
 }

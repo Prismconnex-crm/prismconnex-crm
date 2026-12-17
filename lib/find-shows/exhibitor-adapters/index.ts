@@ -8,6 +8,7 @@ import { dmgMarketingManualAdapter } from './dmg-marketing-manual';
 import { dmgPortalAdapter } from './dmg-portal';
 import { easyfairsAdapter } from './easyfairs';
 import { mapYourShowAdapter, rxAdapter, swapcardAdapter } from './established';
+import { corussoftAdapter } from './corussoft';
 import { eyeLedAdapter } from './eyeled';
 import { hktdcAdapter } from './hktdc';
 import { ifemaAdapter } from './ifema';
@@ -28,6 +29,7 @@ export const EXHIBITOR_ADAPTERS: ExhibitorAdapter[] = [
   dmgPortalAdapter,
   dmgMarketingManualAdapter,
   eyeLedAdapter,
+  corussoftAdapter,
   smallWorldLabsAdapter,
   informaAdapter,
   brandCardCatalogueAdapter,

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { findShowEvents } from '../../lib/find-shows/catalog';
 import {
-  dateRangeLabel,
   draftFromFilters,
   eventYears,
-  toMonthKey,
-  validateDateRange,
+  monthYearLabel,
+  resolveMonthYear,
+  type MonthYearDraft,
 } from '../../lib/find-shows/date-range';
 import { filterFindShowEvents } from '../../lib/find-shows/search-events';
 import type { FindShowEvent, FindShowFilters, FindShowsRegion } from '../../types/find-shows';
@@ -26,44 +26,38 @@ const overlaps = (event: FindShowEvent, from: string, to: string) => event.endMo
 const withRange = (from: string, to: string, extra: Partial<FindShowFilters> = {}) =>
   filterFindShowEvents(findShowEvents, { ...noFilters, ...extra, startMonth: from, endMonth: to });
 
-describe('date range — choosing months and years', () => {
-  it('turns From/To month and year into a month range', () => {
-    expect(validateDateRange({ fromMonth: 1, fromYear: 2027, toMonth: 3, toYear: 2027 })).toEqual({
-      ok: true,
-      startMonth: '2027-01',
-      endMonth: '2027-03',
-    });
-    expect(toMonthKey(2026, 8)).toBe('2026-08');
+/** Filters by a Month & Year choice, the way the popover's Apply does. */
+const withMonthYear = (draft: MonthYearDraft, extra: Partial<FindShowFilters> = {}) => {
+  const result = resolveMonthYear(draft);
+  if (!result.ok) throw new Error(result.error);
+  return withRange(result.startMonth, result.endMonth, extra);
+};
+
+describe('month & year — choosing', () => {
+  it('turns a month and year into that month, and All Months into the whole year', () => {
+    expect(resolveMonthYear({ month: 3, year: 2027 })).toEqual({ ok: true, startMonth: '2027-03', endMonth: '2027-03' });
+    expect(resolveMonthYear({ month: null, year: 2027 })).toEqual({ ok: true, startMonth: '2027-01', endMonth: '2027-12' });
   });
 
-  it('accepts the same month as From and To', () => {
-    expect(validateDateRange({ fromMonth: 5, fromYear: 2027, toMonth: 5, toYear: 2027 })).toMatchObject({
-      ok: true,
-      startMonth: '2027-05',
-      endMonth: '2027-05',
-    });
+  it('asks for a year when only a month is chosen; All Months with no year is no filter', () => {
+    expect(resolveMonthYear({ month: 3, year: null })).toEqual({ ok: false, error: 'Choose a year for this month.' });
+    expect(resolveMonthYear({ month: null, year: null })).toEqual({ ok: true, startMonth: '', endMonth: '' });
   });
 
-  it('rejects a From later than To with a clear message, and does not produce a range', () => {
-    const later = validateDateRange({ fromMonth: 3, fromYear: 2027, toMonth: 1, toYear: 2027 });
-    expect(later).toEqual({ ok: false, error: 'The From date must be the same as or earlier than the To date.' });
-    // Later year, earlier month.
-    expect(validateDateRange({ fromMonth: 1, fromYear: 2027, toMonth: 12, toYear: 2026 }).ok).toBe(false);
+  it('labels the pill with the applied choice', () => {
+    expect(monthYearLabel('', '')).toBe('Month & Year');
+    expect(monthYearLabel('2027-03', '2027-03')).toBe('March 2027');
+    expect(monthYearLabel('2027-01', '2027-12')).toBe('2027');
+    // A link shared while the filter was a From/To range still says what it filters.
+    expect(monthYearLabel('2026-11', '2027-03')).toBe('Nov 2026 – Mar 2027');
   });
 
-  it('asks for all four fields', () => {
-    expect(validateDateRange({ fromMonth: 1, fromYear: 2027, toMonth: null, toYear: 2027 })).toEqual({
-      ok: false,
-      error: 'Choose a month and year for both From and To.',
-    });
-  });
-
-  it('labels the pill and re-opens on the applied range', () => {
-    expect(dateRangeLabel('', '')).toBe('Date Range');
-    expect(dateRangeLabel('2027-01', '2027-03')).toBe('Jan 2027 – Mar 2027');
-    expect(dateRangeLabel('2026-08', '2026-08')).toBe('Aug 2026');
-    expect(draftFromFilters('2027-01', '2027-03')).toEqual({ fromMonth: 1, fromYear: 2027, toMonth: 3, toYear: 2027 });
-    expect(draftFromFilters('', '')).toEqual({ fromMonth: null, fromYear: null, toMonth: null, toYear: null });
+  it('re-opens on the applied choice', () => {
+    for (const draft of [{ month: 3, year: 2027 }, { month: null, year: 2027 }, { month: null, year: null }]) {
+      const result = resolveMonthYear(draft);
+      expect(result.ok && draftFromFilters(result.startMonth, result.endMonth)).toEqual(draft);
+    }
+    expect(draftFromFilters('2026-11', '2027-03')).toEqual({ month: null, year: null });
   });
 
   it('offers the years the catalog’s events run in', () => {
@@ -76,7 +70,46 @@ describe('date range — choosing months and years', () => {
   });
 });
 
-describe('date range — filtering the catalog', () => {
+describe('month & year — filtering the catalog', () => {
+  it('March 2027 keeps exactly the events running in March 2027, including ones that overlap it', () => {
+    const result = withMonthYear({ month: 3, year: 2027 });
+    expect(result).toEqual(
+      findShowEvents.filter((event) => event.startDate <= '2027-03-31' && event.endDate >= '2027-03-01')
+    );
+    expect(result.some((event) => event.startMonth === '2027-02')).toBe(true);
+    expect(result.some((event) => event.endMonth === '2027-04')).toBe(true);
+  });
+
+  it('All Months of a year keeps exactly the events running in that year', () => {
+    for (const year of eventYears(findShowEvents)) {
+      expect(withMonthYear({ month: null, year })).toEqual(
+        findShowEvents.filter((event) => event.startDate <= `${year}-12-31` && event.endDate >= `${year}-01-01`)
+      );
+    }
+    // A show running over New Year belongs to both years.
+    const newYear = findShowEvents.find((event) => event.startMonth === '2026-12' && event.endMonth === '2027-01');
+    expect(newYear).toBeDefined();
+    expect(withMonthYear({ month: null, year: 2026 })).toContain(newYear);
+    expect(withMonthYear({ month: null, year: 2027 })).toContain(newYear);
+  });
+
+  it('combines with region, country, category and search', () => {
+    const target = withMonthYear({ month: 3, year: 2027 }, { region: 'Europe', country: 'Germany' })[0];
+    const others: Partial<FindShowFilters> = {
+      region: 'Europe',
+      country: 'Germany',
+      category: target.categories[0],
+      query: target.name,
+    };
+    const result = withMonthYear({ month: 3, year: 2027 }, others);
+    expect(result).toContain(target);
+    expect(result).toEqual(
+      filterFindShowEvents(findShowEvents, { ...noFilters, ...others }).filter((event) =>
+        overlaps(event, '2027-03', '2027-03')
+      )
+    );
+  });
+
   it('shows every event when no range is chosen', () => {
     expect(filterFindShowEvents(findShowEvents, noFilters)).toHaveLength(findShowEvents.length);
   });
@@ -130,14 +163,14 @@ describe('date range — filtering the catalog', () => {
     expect(combined.length).toBeLessThanOrEqual(withRange('2026-08', '2027-08', { region: 'Europe' }).length);
   });
 
-  it('Clear Date Range removes only the date range, keeping region and category', () => {
+  it('Clear removes only the month and year, keeping region and category', () => {
     const others: Partial<FindShowFilters> = { region: 'Europe', category: 'Medical' };
     const cleared = filterFindShowEvents(findShowEvents, { ...noFilters, ...others, startMonth: '', endMonth: '' });
     expect(cleared).toEqual(filterFindShowEvents(findShowEvents, { ...noFilters, ...others }));
     expect(cleared.length).toBeGreaterThan(withRange('2027-01', '2027-01', others).length);
   });
 
-  it('Clear All Filters (back to the starting state) also clears the date range', () => {
+  it('Clear All Filters (back to the starting state) also clears the month and year', () => {
     expect(noFilters.startMonth).toBe('');
     expect(noFilters.endMonth).toBe('');
     expect(filterFindShowEvents(findShowEvents, noFilters)).toHaveLength(findShowEvents.length);

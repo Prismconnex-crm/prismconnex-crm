@@ -7,10 +7,8 @@ import { FacetOptionList, FilterAccordion } from "@/components/search/filter-acc
 import type { PeopleFacets } from "@/lib/people/filters";
 import { INTENT_LABELS, SOURCE_LABELS, VERIFICATION_LABELS } from "@/lib/people/vocabulary";
 import {
-  CONFIDENCE_THRESHOLDS,
   VERIFICATION_STATUSES,
   hasAnyPeopleFilter,
-  type ConfidenceThreshold,
   type PeopleFilterListKey,
   type PeopleFilters,
   type Person,
@@ -26,13 +24,11 @@ import {
 type SectionKey =
   | "lookalikes"
   | "verification"
-  | "confidence"
   | PeopleFilterListKey;
 
 const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "lookalikes", label: "AI Lookalikes" },
   { key: "verification", label: "Verification Status" },
-  { key: "confidence", label: "Confidence Score" },
   { key: "sources", label: "Data Source" },
   { key: "titles", label: "Job Title" },
   { key: "seniorities", label: "Seniority" },
@@ -108,9 +104,6 @@ export function PeopleFilterSidebar({
     }
     if (key === "verification") {
       return filters.verification ? VERIFICATION_LABELS[filters.verification] : null;
-    }
-    if (key === "confidence") {
-      return filters.minConfidence !== null ? `≥${filters.minConfidence}%` : null;
     }
     return summarise(filters[key], (value) => labelFor(key, value));
   };
@@ -220,29 +213,6 @@ export function PeopleFilterSidebar({
                         <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
                           {count.toLocaleString()}
                         </span>
-                      </button>
-                    );
-                  }
-                )}
-              </div>
-            ) : section.key === "confidence" ? (
-              <div className="flex flex-wrap gap-1.5 p-1">
-                {([null, ...CONFIDENCE_THRESHOLDS] as (ConfidenceThreshold | null)[]).map(
-                  (threshold) => {
-                    const isSelected = filters.minConfidence === threshold;
-                    return (
-                      <button
-                        key={threshold ?? "any"}
-                        type="button"
-                        onClick={() => onFiltersChange({ ...filters, minConfidence: threshold })}
-                        className={cn(
-                          "rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors",
-                          isSelected
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400/50 dark:bg-indigo-500/10 dark:text-indigo-300"
-                            : "border-slate-200 text-slate-600 hover:border-indigo-300 dark:border-[#22304A] dark:text-slate-300"
-                        )}
-                      >
-                        {threshold === null ? "Any" : `≥${threshold}%`}
                       </button>
                     );
                   }

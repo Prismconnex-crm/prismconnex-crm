@@ -1,8 +1,8 @@
 /**
- * Month-and-year Date Range for the Find Shows filter bar. The range is kept in
- * the existing `FindShowFilters.startMonth` / `endMonth` fields as "YYYY-MM"
- * keys — January 2027 → March 2027 is "2027-01" → "2027-03", i.e. 1 Jan to
- * 31 Mar — and search-events.ts keeps any event whose dates overlap it.
+ * The Month & Year filter of the Find Shows filter bar. The choice is kept in
+ * the `FindShowFilters.startMonth` / `endMonth` fields as "YYYY-MM" keys: March
+ * 2027 is "2027-03" → "2027-03", and All Months of 2027 is "2027-01" →
+ * "2027-12". search-events.ts keeps any event whose dates overlap that span.
  */
 
 export const MONTH_NAMES = [
@@ -37,48 +37,48 @@ function shortLabel(key: string) {
   return parsed ? `${MONTH_NAMES[parsed.month - 1].slice(0, 3)} ${parsed.year}` : '';
 }
 
-/** The filter pill's label: "Date Range", "Mar 2027", or "Jan 2027 – Mar 2027". */
-export function dateRangeLabel(startMonth: string, endMonth: string) {
-  if (!startMonth || !endMonth) return 'Date Range';
-  return startMonth === endMonth ? shortLabel(startMonth) : `${shortLabel(startMonth)} – ${shortLabel(endMonth)}`;
+/**
+ * The filter pill's label: "Month & Year", "March 2027", or "2027" for a whole
+ * year. Any other span can only come from a link shared while the filter was a
+ * From/To range; it still applies, so it is spelled out rather than hidden.
+ */
+export function monthYearLabel(startMonth: string, endMonth: string) {
+  const start = parseMonthKey(startMonth);
+  const end = parseMonthKey(endMonth);
+  if (!start || !end) return 'Month & Year';
+  if (startMonth === endMonth) return `${MONTH_NAMES[start.month - 1]} ${start.year}`;
+  if (isWholeYear(start, end)) return String(start.year);
+  return `${shortLabel(startMonth)} – ${shortLabel(endMonth)}`;
 }
 
-/** A partly or fully chosen range in the popover; a field is null until picked. */
-export type DateRangeDraft = {
-  fromMonth: number | null;
-  fromYear: number | null;
-  toMonth: number | null;
-  toYear: number | null;
-};
+function isWholeYear(start: { year: number; month: number }, end: { year: number; month: number }) {
+  return start.year === end.year && start.month === 1 && end.month === 12;
+}
 
-export type DateRangeResult =
+/** The popover's two fields: month null is "All Months", year null is not chosen yet. */
+export type MonthYearDraft = { month: number | null; year: number | null };
+
+export type MonthYearResult =
   | { ok: true; startMonth: string; endMonth: string }
   | { ok: false; error: string };
 
-/** Checks a draft before it is applied: all four fields chosen, From not after To. */
-export function validateDateRange(draft: DateRangeDraft): DateRangeResult {
-  const { fromMonth, fromYear, toMonth, toYear } = draft;
-  if (!fromMonth || !fromYear || !toMonth || !toYear) {
-    return { ok: false, error: 'Choose a month and year for both From and To.' };
+/** The span a draft filters by. All Months with no year is no filter; a month needs a year. */
+export function resolveMonthYear({ month, year }: MonthYearDraft): MonthYearResult {
+  if (!year) {
+    return month ? { ok: false, error: 'Choose a year for this month.' } : { ok: true, startMonth: '', endMonth: '' };
   }
-  const startMonth = toMonthKey(fromYear, fromMonth);
-  const endMonth = toMonthKey(toYear, toMonth);
-  if (startMonth > endMonth) {
-    return { ok: false, error: 'The From date must be the same as or earlier than the To date.' };
-  }
-  return { ok: true, startMonth, endMonth };
+  return { ok: true, startMonth: toMonthKey(year, month ?? 1), endMonth: toMonthKey(year, month ?? 12) };
 }
 
-/** The popover's starting fields for the range currently applied (empty when none). */
-export function draftFromFilters(startMonth: string, endMonth: string): DateRangeDraft {
-  const from = parseMonthKey(startMonth);
-  const to = parseMonthKey(endMonth);
-  return {
-    fromMonth: from?.month ?? null,
-    fromYear: from?.year ?? null,
-    toMonth: to?.month ?? null,
-    toYear: to?.year ?? null,
-  };
+/** The popover's starting fields for the filter currently applied. */
+export function draftFromFilters(startMonth: string, endMonth: string): MonthYearDraft {
+  const start = parseMonthKey(startMonth);
+  const end = parseMonthKey(endMonth);
+  if (start && end) {
+    if (startMonth === endMonth) return { month: start.month, year: start.year };
+    if (isWholeYear(start, end)) return { month: null, year: start.year };
+  }
+  return { month: null, year: null };
 }
 
 /** Every year an event in the catalog starts or ends in, ascending. */

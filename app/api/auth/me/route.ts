@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DEFAULT_MEMBERSHIP_ORDER } from "@/lib/auth/membership-order";
 import { requireSession } from "@/lib/session";
 
 /**
@@ -21,7 +22,8 @@ export async function GET() {
     const { prisma } = await import("@/lib/db/prisma");
     const user = await prisma.user.findUnique({
       where: { email: session.email },
-      include: { memberships: { include: { workspace: true } } },
+      // Same order as resolveTenant(), so the workspace shown is the one the API uses.
+      include: { memberships: { include: { workspace: true }, orderBy: [...DEFAULT_MEMBERSHIP_ORDER] } },
     });
 
     if (!user) return NextResponse.json({ user: fallback });

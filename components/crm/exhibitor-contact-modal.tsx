@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Briefcase, Building2, Globe2, Mail, MapPin, Phone, User, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Exhibitor } from "@/types/exhibitors";
+import { RevealableEmail } from "@/components/contact-reveal/revealable-email";
 
 /** Where an exhibitor with no published site sends you instead. */
 const DIRECTORY_FALLBACK = "https://uk.bettshow.com/solution-providers";
@@ -82,6 +83,7 @@ function DetailRow({
   value,
   href,
   action,
+  node,
 }: {
   icon: typeof Mail;
   iconClass?: string;
@@ -89,6 +91,8 @@ function DetailRow({
   value: string | null | undefined;
   href?: string | null;
   action?: React.ReactNode;
+  /** Custom content in place of `value` (e.g. a masked, revealable email). */
+  node?: React.ReactNode;
 }) {
   return (
     <div className="flex items-center gap-3 py-2">
@@ -97,7 +101,9 @@ function DetailRow({
         <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
           {label}
         </p>
-        {value ? (
+        {node ? (
+          <div className="text-[13px] font-bold text-slate-900 dark:text-white">{node}</div>
+        ) : value ? (
           href ? (
             <a
               href={href}
@@ -256,8 +262,8 @@ export function ExhibitorContactModal({
                 icon={Mail}
                 iconClass="text-sky-500"
                 label="Contact email"
-                value={exhibitor.email}
-                href={exhibitor.email ? `mailto:${exhibitor.email}` : null}
+                value={null}
+                node={exhibitor.email ? <RevealableEmail value={exhibitor.email} /> : null}
               />
               <DetailRow
                 icon={Phone}

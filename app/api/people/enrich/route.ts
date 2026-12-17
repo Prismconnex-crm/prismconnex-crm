@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { resolveTenant } from "@/lib/auth/tenant";
 import { BillingService } from "@/services/billing.service";
+import { ContactRevealService } from "@/services/contact-reveal.service";
 
 export const dynamic = "force-dynamic";
 
@@ -84,13 +85,14 @@ export async function GET(request: Request) {
         take: limit,
       });
       if (stored.length > 0) {
+        const protect = await ContactRevealService.protector(tenant, stored.map((contact) => contact.email));
         return NextResponse.json({
           configured: true,
           source: "database",
           employees: stored.map((contact) => ({
             name: contact.fullName,
             title: contact.jobTitle ?? "",
-            email: contact.email ?? "",
+            email: protect(contact.email),
             phone: contact.phone ?? "",
             location: contact.location ?? "",
             linkedin: contact.linkedinUrl ?? "",
@@ -199,7 +201,12 @@ export async function GET(request: Request) {
       }
     })();
 
-    return NextResponse.json({ configured: true, employees });
+    // Emails masked per viewer until unlocked, same as the stored path above.
+    const protect = await ContactRevealService.protector(tenant, employees.map((employee) => employee.email));
+    return NextResponse.json({
+      configured: true,
+      employees: employees.map((employee) => ({ ...employee, email: protect(employee.email) })),
+    });
   } catch (error) {
     console.error("Failed to fetch employees:", error);
     return NextResponse.json(

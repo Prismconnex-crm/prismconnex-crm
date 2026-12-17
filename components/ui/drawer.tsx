@@ -9,17 +9,21 @@ export function Drawer({
   title,
   onClose,
   children,
+  className,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** Extra classes for the overlay, e.g. a higher z-index under a sticky header. */
+  className?: string;
 }) {
   return (
     <div
       className={cn(
         "fixed inset-0 z-40 transition",
-        open ? "pointer-events-auto bg-black/45" : "pointer-events-none bg-transparent"
+        open ? "pointer-events-auto bg-black/45" : "pointer-events-none bg-transparent",
+        className
       )}
       onClick={onClose}
     >

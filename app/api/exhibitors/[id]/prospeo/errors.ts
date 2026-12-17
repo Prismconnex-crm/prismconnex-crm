@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { ProspeoError, ProspeoNotConfiguredError, ProspeoNotEnabledError } from "@/lib/prospeo/service";
+import { ApiError } from "@/lib/http/errors";
 
 /** Map Prospeo pilot failures to HTTP responses with a message the UI can show as-is. */
 export function prospeoErrorResponse(error: unknown) {
+  if (error instanceof ApiError) {
+    return NextResponse.json({ error: error.message, code: error.name }, { status: error.statusCode });
+  }
   if (error instanceof ProspeoNotConfiguredError) {
     return NextResponse.json({ error: error.message, code: "NOT_CONFIGURED" }, { status: 503 });
   }

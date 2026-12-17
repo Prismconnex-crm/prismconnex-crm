@@ -224,6 +224,22 @@ export type CompanyContact = {
   mobileStatus?: string | null;
 };
 
+/**
+ * A CompanyContact as it crosses the wire: `email` passed through
+ * ContactRevealService.protector, and any `mailto:` messagingUrl dropped (it
+ * would carry the address) — the client rebuilds it once the email is revealed.
+ */
+export type CompanyContactView = Omit<CompanyContact, "email"> & {
+  email: import("@/models/contact-reveal").ProtectedEmail | null;
+  /** The paper-plane should become a mailto: once the email is revealed. */
+  mailtoMessaging?: boolean;
+  /**
+   * Opaque id for list memberships (lib/contact-lists/contact-key.ts); null
+   * when the row has nothing to identify the person by.
+   */
+  listKey?: string | null;
+};
+
 type ContactFile = { domain: string; source: string; contacts: CompanyContact[] };
 
 const CONTACT_FILES: Record<string, ContactFile> = {
@@ -753,6 +769,16 @@ function resolveContactKey(
     (companyName ? NAME_FALLBACKS[nameKey(companyName)] : undefined) ||
     null
   );
+}
+
+/**
+ * Whether the exhibitor already has an imported contact list with people in it
+ * (data/company-contacts). Used by the Prospeo batch to leave manually
+ * imported companies alone; an empty placeholder file does not count.
+ */
+export function hasImportedContactList(domain: string | null, companyName?: string | null): boolean {
+  const key = resolveContactKey(domain, companyName);
+  return !!key && (CONTACT_FILES[key]?.contacts.length ?? 0) > 0;
 }
 
 /**

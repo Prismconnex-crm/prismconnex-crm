@@ -37,9 +37,24 @@ const envSchema = z.object({
     // plain company prefix search.
     ANTHROPIC_API_KEY: z.string().optional(),
 
+    // Prism AI Copilot (/api/ai-chat, lib/ai-chat/provider.ts). One provider:
+    // Gemini, or an OpenAI-compatible endpoint. Absent = route returns 503.
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().optional(),
+    GEMINI_FALLBACK_MODEL: z.string().optional(),
+    OPENAI_API_KEY: z.string().optional(),
+    OPENAI_MODEL: z.string().optional(),
+    OPENAI_BASE_URL: z.string().optional(),
+    // Guest Copilot on public pages (/api/ai-chat/public). Its limits
+    // (COPILOT_GUEST_*, see .env.example) are parsed and clamped in lib/ai-chat/guest.ts.
+    COPILOT_GUEST_ENABLED: z.string().optional(),
+
     // Prospeo — People Search for exhibitor People tabs (lib/prospeo/).
     // Server-side only; absent = the Prospeo routes return 503.
     PROSPEO_API_KEY: z.string().optional(),
+    // Optional comma-separated emails allowed to spend Prospeo credits, on top
+    // of the ADMIN role (lib/prospeo/access.ts).
+    PROSPEO_ADMIN_EMAILS: z.string().optional(),
 });
 
 export const env = envSchema.parse({
@@ -54,5 +69,13 @@ export const env = envSchema.parse({
     AWS_REGION: process.env.AWS_REGION,
     AWS_S3_BUCKET: process.env.AWS_S3_BUCKET,
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    OPENAI_MODEL: process.env.OPENAI_MODEL,
+    OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
+    COPILOT_GUEST_ENABLED: process.env.COPILOT_GUEST_ENABLED,
     PROSPEO_API_KEY: process.env.PROSPEO_API_KEY,
+    PROSPEO_ADMIN_EMAILS: process.env.PROSPEO_ADMIN_EMAILS,
 });

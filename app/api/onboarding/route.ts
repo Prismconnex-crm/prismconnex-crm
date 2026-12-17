@@ -8,6 +8,7 @@ import { getSessionPayload } from "@/lib/auth/session";
 import { defaultLocale, normalizeLocale } from "@/lib/locale";
 import { ProfileService } from "@/services/profile.service";
 import { composeFullName } from "@/models/auth";
+import { DEFAULT_MEMBERSHIP_ORDER } from "@/lib/auth/membership-order";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,6 +77,31 @@ export async function POST(req: NextRequest) {
                 });
             }
 
+            // Sign-in already gave this user a default workspace (see
+            // WorkspaceProvisioningService). Onboarding names and configures
+            // that one rather than creating a second, which is how users used
+            // to end up in two workspaces. Only a workspace they ADMIN — never
+            // one they were invited into.
+            const current = await tx.membership.findFirst({
+                where: { userId: user.id },
+                orderBy: [...DEFAULT_MEMBERSHIP_ORDER],
+            });
+
+            const settings = { locale, timeZone: data.timeZone, currency: data.currency, showDualTime: true };
+
+            if (current?.role === "ADMIN") {
+                const workspace = await tx.workspace.update({
+                    where: { id: current.workspaceId },
+                    data: { name: data.workspaceName },
+                });
+                await tx.workspaceSettings.upsert({
+                    where: { workspaceId: workspace.id },
+                    create: { workspaceId: workspace.id, ...settings },
+                    update: settings,
+                });
+                return { workspaceId: workspace.id };
+            }
+
             const workspace = await tx.workspace.create({
                 data: {
                     name: data.workspaceName,
@@ -92,13 +118,7 @@ export async function POST(req: NextRequest) {
             });
 
             await tx.workspaceSettings.create({
-                data: {
-                    workspaceId: workspace.id,
-                    locale,
-                    timeZone: data.timeZone,
-                    currency: data.currency,
-                    showDualTime: true,
-                },
+                data: { workspaceId: workspace.id, ...settings },
             });
 
             return { workspaceId: workspace.id };

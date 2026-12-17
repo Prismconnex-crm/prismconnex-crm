@@ -1,6 +1,7 @@
 "use client";
 
 import { SIGNED_OUT_HOME_HREF } from "@/lib/auth/routing";
+import { clearCopilotHistory } from "@/components/ai-copilot/copilot-logic";
 import type { SignOutScope } from "@/components/app-shell/sign-out-dialog";
 
 /**
@@ -47,5 +48,11 @@ export async function signOutAndRedirect(scope: SignOutScope = "local"): Promise
         );
     }
 
+    // Private Copilot conversations must not outlive the session in this tab.
+    try {
+        clearCopilotHistory(window.sessionStorage);
+    } catch {
+        // Storage blocked: nothing was stored.
+    }
     window.location.replace(SIGNED_OUT_HOME_HREF);
 }

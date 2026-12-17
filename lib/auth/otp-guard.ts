@@ -21,7 +21,8 @@ import { TooManyRequestsError } from "@/lib/http/errors";
 
 type Window = { count: number; resetAt: number };
 
-class FixedWindowLimiter {
+/** Also used by the guest Copilot (lib/ai-chat/guest.ts). */
+export class FixedWindowLimiter {
     private windows = new Map<string, Window>();
 
     constructor(
@@ -51,6 +52,13 @@ class FixedWindowLimiter {
 
     clearAll() {
         this.windows.clear();
+    }
+
+    /** Drops expired windows, so keys from one-off callers (IPs) don't pile up. */
+    prune(now: number) {
+        this.windows.forEach((w, key) => {
+            if (w.resetAt <= now) this.windows.delete(key);
+        });
     }
 }
 

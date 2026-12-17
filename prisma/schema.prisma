@@ -164,12 +164,15 @@ model Workspace {
   savedCompanies SavedCompany[]
   credit         WorkspaceCredit?
   creditUsage    CreditUsageEntry[]
+  unlockedContacts UnlockedContact[]
   referrals      Referral[]
   integrationConnections IntegrationConnection[]
   webhookEndpoints WebhookEndpoint[]
   webhookDeliveries WebhookDelivery[]
   notifications Notification[]
   pushSubscriptions PushSubscription[]
+  contactLists           ContactList[]
+  contactListMembers     ContactListMember[]
 }
 
 model WorkspaceCalendarEvent {
@@ -233,10 +236,38 @@ model WorkspaceCredit {
   allowance   Int      @default(1000)
   periodStart DateTime @default(now())
   periodEnd   DateTime
+  /// Lifetime count of free contact-email reveals spent (see
+  /// services/contact-reveal.service.ts). Never reset by a period roll: the
+  /// free allowance is FREE_REVEAL_LIMIT per workspace, ever. Incremented only
+  /// by a guarded UPDATE (`... WHERE "freeRevealsUsed" < limit`), so two
+  /// concurrent reveals cannot both spend the last one.
+  freeRevealsUsed Int  @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// A contact email a workspace has unlocked. Keyed by the address itself
+/// rather than a contact row id, because the same person reaches the UI from
+/// several sources (show directory, imported lists, Prospeo, ContactOut) that
+/// share no id — paying once must unlock that address everywhere it appears.
+///
+/// Only a SHA-256 of the normalised address is stored; the address itself
+/// stays in its source table. RLS is on with no policy and anon/authenticated
+/// hold no grants, so it is reachable only through the server (Prisma).
+model UnlockedContact {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// CRM User.id that spent the reveal.
+  userId      String?
+  /// sha256(lower(trim(email))), hex.
+  emailHash   String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, emailHash])
 }
 
 /// One metered operation. Append-only.
@@ -584,12 +615,33 @@ model ExhibitorContact {
   seniority          String?
   industry           String?
   companySize        Int?
+  /// Public page the contact was read from (source "website"); null for provider imports.
+  sourcePage         String?
+  /// "personal" for an individual's published address; null when there is no email.
+  emailType          String?
+  /// No usable personal email yet: candidate for later enrichment.
+  needsEnrichment    Boolean? // null = not assessed (rows from before website discovery); true = no published email
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@unique([exhibitorId, source, externalId])
   @@index([exhibitorId])
   @@index([exhibitorId, linkedinKey])
+}
+
+/// Company mailboxes (info@, sales@ …) published on an exhibitor's own website.
+/// Kept apart from people: they are not contacts and never fill a person's email.
+model ExhibitorCompanyEmail {
+  id          String   @id @default(cuid())
+  exhibitorId String // -> EventExhibitor.id
+  email       String
+  source      String // e.g. "website"
+  sourcePage  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([exhibitorId, email])
+  @@index([exhibitorId])
 }
 
 // Employee/contact records for a DiscoveryCompany, shown in the People page's
@@ -611,6 +663,52 @@ model CompanyContact {
 
   @@unique([companyId, fullName])
   @@index([companyId])
+}
+
+/// A workspace's named list of contacts ("Add to list" on a company's People
+/// tab). See services/contact-list.service.ts.
+model ContactList {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  /// lower(trim(name)): names are unique per workspace, case-insensitively.
+  nameKey     String
+  /// CRM User.id of the creator; kept (as null) if that user is removed.
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members   ContactListMember[]
+
+  @@unique([workspaceId, nameKey])
+  @@index([workspaceId, createdAt])
+}
+
+/// One contact on one list. People-table contacts come from shared sources
+/// with no row id (imported lists, Prospeo, the show directory), so a member
+/// is keyed by `contactKey` — an HMAC the server derives from the contact's
+/// identity (lib/contact-lists/contact-key.ts), never the email itself, so a
+/// list never reveals an address the workspace has not unlocked.
+model ContactListMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  listId      String
+  contactKey  String
+  /// Snapshot for showing the list on its own later; no email or mobile.
+  fullName    String
+  company     String?
+  jobTitle    String?
+  /// EventExhibitor.id the contact was added from.
+  exhibitorId String?
+  addedById   String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  list      ContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, contactKey])
+  @@index([workspaceId, contactKey])
 }
 
 // Bookmarks into the shared SQLite discovery dataset. `snapshot` carries the

@@ -186,6 +186,23 @@ export async function importProspeo(
   const skipped = Array.from(approved).filter((id) => !foundIds.has(id)).length;
 
   const db = deps.db ?? (await defaultDb());
+  const written = await writeProspeoContacts(db, exhibitorId, chosen);
+  return { ...written, skipped, creditsUsed: fetched.creditsUsed };
+}
+
+export type WriteResult = { imported: number; updated: number; unchanged: number; duplicates: number };
+
+/**
+ * Write already-verified Prospeo people for one exhibitor through the
+ * duplicate-safe plan: new people are created, known ones (person id, else
+ * LinkedIn profile) only gain non-empty changed fields, repeats are skipped.
+ * Shared by the People-tab pilot and the batch (lib/prospeo/batch.ts).
+ */
+export async function writeProspeoContacts(
+  db: ContactStore,
+  exhibitorId: string,
+  chosen: ProspeoContact[]
+): Promise<WriteResult> {
   const existing = (await db.exhibitorContact.findMany({ where: { exhibitorId, source: PROSPEO_SOURCE } })).map(toExisting);
   const plan = planImport(existing, chosen);
 
@@ -211,8 +228,6 @@ export async function importProspeo(
     updated: plan.update.length,
     unchanged: plan.unchanged.length,
     duplicates: plan.duplicates.length + (plan.create.length - imported),
-    skipped,
-    creditsUsed: fetched.creditsUsed,
   };
 }
 
@@ -229,6 +244,21 @@ export async function listProspeoContacts(exhibitorId: string, db?: ContactStore
     return rows.map(toExisting);
   } catch (error) {
     console.error("Could not load Prospeo contacts:", error);
+    return [];
+  }
+}
+
+/**
+ * Every imported row for an exhibitor, whatever its source (Prospeo, the free
+ * website discovery …), oldest first; [] on any database error.
+ */
+export async function listExhibitorContacts(exhibitorId: string, db?: ContactStore): Promise<StoredExhibitorContact[]> {
+  try {
+    const store = db ?? (await defaultDb());
+    const rows = await store.exhibitorContact.findMany({ where: { exhibitorId }, orderBy: { createdAt: "asc" } });
+    return rows.map(toExisting);
+  } catch (error) {
+    console.error("Could not load exhibitor contacts:", error);
     return [];
   }
 }

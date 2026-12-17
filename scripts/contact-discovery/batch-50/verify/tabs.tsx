@@ -20,7 +20,7 @@ async function main() {
     const stored = await listStoredExhibitorContacts(e.id);
     const domain = domainOf(e.websiteUrl);
     const people = getCompanyContacts(domain, e, stored) ?? [];
-    const html = renderToStaticMarkup(React.createElement(CompanyPeopleTable, { contacts: people, alwaysShowIcons: alwaysShowContactIcons(domain, e.companyName, e.id, e.eventSlug) }));
+    const html = renderToStaticMarkup(React.createElement(CompanyPeopleTable, { contacts: people.map((p) => ({ ...p, email: p.email ? { state: "revealed" as const, email: p.email } : null })), alwaysShowIcons: alwaysShowContactIcons(domain, e.companyName, e.id, e.eventSlug) }));
     const rows = Array.from(html.matchAll(/<tr class="h-\[63px\][^"]*">([\s\S]*?)<\/tr>/g), (m) => m[1]);
     s.tabs++; s.rows += rows.length;
     if (rows.length !== people.length || people.length < stored.length) { s.problems++; problems.push(`${e.companyName}: rows ${rows.length} people ${people.length} stored ${stored.length}`); }

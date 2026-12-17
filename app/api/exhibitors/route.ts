@@ -3,6 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getSessionPayload } from "@/lib/auth/session";
 import { toExhibitorItem } from "@/lib/exhibitors/exhibitor-item";
+import { revealViewer } from "@/lib/contact-reveal/viewer";
+import { ContactRevealService } from "@/services/contact-reveal.service";
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +103,8 @@ export async function GET(request: Request) {
       where: { eventSlug, NOT: { websiteUrl: null } },
     });
 
-    const items = rows.map(toExhibitorItem);
+    const protect = await ContactRevealService.protector(await revealViewer(), rows.map((row) => row.email));
+    const items = rows.map((row) => toExhibitorItem(row, protect));
 
     return NextResponse.json({
       eventSlug,

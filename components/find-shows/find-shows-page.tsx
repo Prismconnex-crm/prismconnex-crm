@@ -6,9 +6,12 @@ import { useLocale } from 'next-intl';
 import { BadgeCheck, Globe2 } from 'lucide-react';
 import { FindShowsHero } from '@/components/find-shows/find-shows-hero';
 import { FindShowsFilterBar } from '@/components/find-shows/find-shows-filter-bar';
+import { ActiveFilterChips } from '@/components/find-shows/active-filter-chips';
 import { FindShowGrid } from '@/components/find-shows/find-show-grid';
 import { eventYears } from '@/lib/find-shows/date-range';
+import { activeFilters, countByLocation } from '@/lib/find-shows/filter-state';
 import { searchFindShowEvents } from '@/lib/find-shows/search-events';
+import { sortLatestYearFirst } from '@/lib/find-shows/sort-events';
 import { localizePathname, stripLocaleFromPathname } from '@/lib/locale';
 import { createResultsHistory, type ResultsHistory } from '@/lib/find-shows/results-history';
 import { DEFAULT_FILTERS, PAGE_SIZE, scrollStorageKey } from '@/lib/find-shows/results-state';
@@ -60,7 +63,10 @@ export function FindShowsPage({
   const [assets, setAssets] = useState<Record<string, FindShowAsset>>(() =>
     buildSeedAssetMap(events)
   );
-  const deferredQuery = useDeferredValue(filters.query);
+  // The filters the results on screen are for. All of them are deferred together, so the list, its count
+  // and its order always belong to one set of filters, never to a new filter with the previous search;
+  // and a newer change abandons an unfinished one, so results can only move forward.
+  const shownFilters = useDeferredValue(filters);
 
   useEffect(() => {
     const storedValue = window.localStorage.getItem('likedEvents');
@@ -146,34 +152,26 @@ export function FindShowsPage({
     };
   }, []);
 
-  // deferredQuery keeps typing responsive across the ~11k event catalog: the
-  // input updates on every keystroke while the grid re-filters and re-ranks at
-  // React's pace.
-  const { region, country, category, startMonth, endMonth } = filters;
+  // Deferring keeps typing responsive across the ~13k event catalog: the input updates on every
+  // keystroke while the grid re-filters and re-sorts at React's pace. The whole catalog is filtered and
+  // put in order here, before visibleEvents cuts out the pages shown.
   const filteredEvents = useMemo(
-    () =>
-      searchFindShowEvents(events, {
-        query: deferredQuery,
-        region,
-        country,
-        category,
-        startMonth,
-        endMonth,
-      }),
-    [events, deferredQuery, region, country, category, startMonth, endMonth]
+    () => sortLatestYearFirst(searchFindShowEvents(events, shownFilters), shownFilters.startMonth),
+    [events, shownFilters]
   );
+  const locationCounts = useMemo(() => countByLocation(events, shownFilters), [events, shownFilters]);
 
   const visibleEvents = useMemo(
     () => filteredEvents.slice(0, visibleCount),
     [filteredEvents, visibleCount]
   );
 
-  // Scroll back once the restored results are on screen: the deferred query has caught up.
+  // Scroll back once the restored results are on screen: the deferred filters have caught up.
   useEffect(() => {
-    if (!scrollTarget || deferredQuery !== filters.query) return;
+    if (!scrollTarget || shownFilters !== filters) return;
     setScrollTarget(null);
     requestAnimationFrame(() => window.scrollTo({ top: scrollTarget.top }));
-  }, [scrollTarget, deferredQuery, filters.query, visibleEvents]);
+  }, [scrollTarget, shownFilters, filters, visibleEvents]);
 
   useEffect(() => {
     const pendingSlugs = visibleEvents.map((event) => event.slug).filter((slug) => !assets[slug]);
@@ -211,18 +209,14 @@ export function FindShowsPage({
     return () => controller.abort();
   }, [assets, visibleEvents]);
 
-  const activeFilterCount =
-    Number(filters.region !== 'All Regions') +
-    Number(Boolean(filters.country)) +
-    Number(filters.category !== 'All Categories') +
-    Number(Boolean(filters.startMonth || filters.endMonth));
-  // Year choices for the Date Range filter: the years the catalog's events run in.
-  const dateRangeYears = useMemo(() => eventYears(events), [events]);
+  const active = activeFilters(filters);
+  // Year choices for the Month & Year filter: the years the catalog's events run in.
+  const availableYears = useMemo(() => eventYears(events), [events]);
 
   const displayedEventCount = Math.min(visibleCount, filteredEvents.length);
   // Locale-fixed on both server and client, so the formatted counts hydrate cleanly.
   const numberFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
-  const resultsKey = JSON.stringify([deferredQuery, region, country, category, startMonth, endMonth]);
+  const resultsKey = JSON.stringify(shownFilters);
 
   const heroStats = [
     { value: stats.totalEvents, suffix: '+', label: 'Trade Shows' },
@@ -255,10 +249,12 @@ export function FindShowsPage({
 
       <FindShowsFilterBar
         categories={categories}
-        dateRangeYears={dateRangeYears}
+        eventYears={availableYears}
         filters={filters}
         onFiltersChange={changeFilters}
-        activeFilterCount={activeFilterCount}
+        activeFilterCount={active.length}
+        locationCounts={locationCounts}
+        resultCount={filteredEvents.length}
         onClear={() => changeFilters(initialFilters)}
       />
 
@@ -300,10 +296,16 @@ export function FindShowsPage({
             </div>
           </motion.div>
 
+          <ActiveFilterChips
+            active={active}
+            onChange={changeFilters}
+            onClearAll={() => changeFilters(initialFilters)}
+          />
+
           <FindShowGrid
             events={visibleEvents}
             assets={assets}
-            searchQuery={deferredQuery}
+            searchQuery={shownFilters.query}
             resultsKey={resultsKey}
             getDetailHref={(slug) => localizePathname(`/find-shows/${slug}`, locale)}
             visibleCount={displayedEventCount}
