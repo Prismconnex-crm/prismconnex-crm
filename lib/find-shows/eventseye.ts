@@ -27,6 +27,8 @@ const EMPTY_FIND_SHOW_DETAIL = {
   exhibitorCount: null,
   website: null,
   lastUpdated: null,
+  industries: [] as string[],
+  audience: null,
 } satisfies FindShowDetail;
 
 const HTML_ENTITIES: Record<string, string> = {
@@ -261,6 +263,16 @@ function extractDescription(detailHtml: string) {
     .trim();
 }
 
+function extractIndustries(detailHtml: string) {
+  const section = getSection(detailHtml, '<div class="industries"', '</div>');
+  return uniqueLines(extractAnchors(section).map(({ text }) => text).filter(Boolean));
+}
+
+function extractAudience(detailHtml: string) {
+  const section = getSection(detailHtml, '<div class="audience"', '</div>');
+  return toTextLines(section.replace(/^<div[^>]*>/, '')).find((line) => !/^audience$/i.test(line) && /[a-z]{3}/i.test(line)) ?? null;
+}
+
 function extractVenueAddress(detailHtml: string) {
   const venueSection = getSection(detailHtml, '<div class="venues"', '<div class="orgs"');
   if (!venueSection) {
@@ -375,6 +387,8 @@ export function parseFindShowDetailHtml(
     exhibitorCount: extractMetricValue(detailHtml, 'Exhibitors'),
     website,
     lastUpdated: extractLastUpdated(detailHtml),
+    industries: extractIndustries(detailHtml),
+    audience: extractAudience(detailHtml),
   };
 }
 
@@ -448,6 +462,27 @@ export function getFindShowRegisterUrl(
   );
 }
 
+/**
+ * The event's official website as the listing gives it, or null when there is none. Unlike the register link
+ * this never falls back to the EventsEye listing, and refuses anything that is not a usable web address
+ * (a few catalog records hold fragments such as "http://v" or a mailto link).
+ */
+export function getFindShowOfficialWebsite(
+  detail: Pick<FindShowDetail, 'website'>,
+  event: Pick<FindShowEvent, 'website'>
+): string | null {
+  for (const value of [detail.website, event.website]) {
+    if (!value || !/^\s*https?:\/\//i.test(value) || isEventseyeUrl(value)) continue;
+    try {
+      const url = new URL(value);
+      if (/\.[a-z0-9-]{2,}$/i.test(url.hostname)) return url.href;
+    } catch {
+      // Not an address: try the next one.
+    }
+  }
+  return null;
+}
+
 const getCachedEventseyeDetail = unstable_cache(
   async (slug: string) => {
     const event = findShowEventsBySlug[slug];
@@ -467,7 +502,8 @@ const getCachedEventseyeDetail = unstable_cache(
 
     return parseFindShowDetailHtml(resolvedPage.detailHtml, event);
   },
-  ['find-show-eventseye-detail'],
+  // v2: carries industries and audience, which answers stored before lack.
+  ['find-show-eventseye-detail-v2'],
   { revalidate: 60 * 60 * 24 }
 );
 

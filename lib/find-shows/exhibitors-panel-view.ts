@@ -4,11 +4,16 @@ export type ExhibitorsLoadState = { status: 'loading' } | { status: 'ready'; dir
 
 /**
  * What the Exhibitors tab's content area shows. `empty` is only for an answer that confirms there are
- * no exhibitors (it shows EMPTY_EXHIBITORS_MESSAGE); a request that failed is `failed`, never `empty`.
+ * no exhibitors; a request that failed is `failed`, never `empty`. Visitors see the same fallback for both
+ * (EXHIBITORS_UNAVAILABLE).
  */
 export type ExhibitorsPanelBody = 'loading' | 'list' | 'failed' | 'login' | 'link' | 'empty';
 
-export const EMPTY_EXHIBITORS_MESSAGE = 'Official exhibitor information is not available yet.';
+export const EXHIBITORS_UNAVAILABLE = {
+  title: 'Exhibitor List Currently Unavailable',
+  description: 'Please contact the event organizer directly for more information.',
+  action: 'Visit Official Event Website',
+} as const;
 
 /**
  * The Exhibitors tab's view of a load state. `count` is the number the "Exhibiting Companies"

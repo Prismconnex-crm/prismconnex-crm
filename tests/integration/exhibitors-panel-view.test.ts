@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_EXHIBITORS_MESSAGE, exhibitorsPanelView } from '@/lib/find-shows/exhibitors-panel-view';
+import { findShowEvents } from '@/lib/find-shows/catalog';
+import { getFindShowOfficialWebsite } from '@/lib/find-shows/eventseye';
+import { EXHIBITORS_UNAVAILABLE, exhibitorsPanelView } from '@/lib/find-shows/exhibitors-panel-view';
 import type { ExhibitorCard, ExhibitorDirectory, ExhibitorStatus } from '@/lib/find-shows/exhibitors';
 
 const card = (id: string, name: string) => ({ id, name, booths: [] }) as unknown as ExhibitorCard;
@@ -43,14 +45,42 @@ describe('Exhibitors tab view', () => {
     expect(exhibitorsPanelView(ready(directory('DISCOVERY_INCOMPLETE')), null)).toEqual({ count: null, body: 'failed' });
   });
 
-  it('the empty state uses the exact message', () => {
-    expect(EMPTY_EXHIBITORS_MESSAGE).toBe('Official exhibitor information is not available yet.');
+  it('the fallback uses the exact wording', () => {
+    expect(EXHIBITORS_UNAVAILABLE).toEqual({
+      title: 'Exhibitor List Currently Unavailable',
+      description: 'Please contact the event organizer directly for more information.',
+      action: 'Visit Official Event Website',
+    });
   });
 
-  it('the panel renders the empty message only for the empty state, and never "TBA"', () => {
+  it('the panel shows the fallback for failed and empty answers alike, with no "Try again" and never "TBA"', () => {
     const source = readFileSync(resolve(__dirname, '../../components/find-shows/exhibitors-directory-panel.tsx'), 'utf8');
-    expect(source).not.toMatch(/TBA/);
-    expect(source).toMatch(/view\.body === 'empty'[\s\S]{0,600}\{EMPTY_EXHIBITORS_MESSAGE\}/);
-    expect(source.match(/EMPTY_EXHIBITORS_MESSAGE/g)).toHaveLength(2); // the import and the one use
+    expect(source).not.toMatch(/TBA|Try again|finish checking/);
+    expect(source).toMatch(/view\.body === 'failed' \|\| view\.body === 'empty' \? <ExhibitorsUnavailable/);
+  });
+});
+
+describe('official event website for the fallback', () => {
+  const site = (detail: string | null, event = '') => getFindShowOfficialWebsite({ website: detail }, { website: event });
+
+  it('uses the listing contact website, else the catalog website', () => {
+    expect(site('https://www.bettshow.com/', 'http://old.example')).toBe('https://www.bettshow.com/');
+    expect(site(null, 'http://www.bettshow.com')).toBe('http://www.bettshow.com/');
+  });
+
+  it('is null rather than a listing page, a mail link or a broken address', () => {
+    expect(site(null, '')).toBeNull();
+    for (const value of ['https://www.eventseye.com/fairs/f-x-1.html', 'mailto:a@b.com', 'javascript:alert(1)', 'http://v', 'http://whttps://accountex.ca', 'http://Fiera di San Martino']) {
+      expect(site(value, value)).toBeNull();
+    }
+  });
+
+  it('gives every catalog event its own website or none, never EventsEye', () => {
+    const missing = findShowEvents.filter((event) => {
+      const url = site(null, event.website);
+      if (url) expect(url).toMatch(/^https?:\/\/(?!(www\.)?eventseye\.com)/);
+      return !url;
+    });
+    expect(missing.length).toBeLessThan(findShowEvents.length * 0.01);
   });
 });

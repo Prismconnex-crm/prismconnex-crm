@@ -48,6 +48,9 @@ export type FindShowDetail = FindShowAsset & {
   exhibitorCount: number | null;
   website: string | null;
   lastUpdated: string | null;
+  /** "Related industries" and "Audience" as the listing page prints them. */
+  industries?: string[];
+  audience?: string | null;
   startTime?: string | null;
   endTime?: string | null;
   timeZone?: string | null;

@@ -108,7 +108,7 @@ export function FindShowsHero({
             <span className="text-gradient-hero block mt-1 md:mt-2">Industries Worldwide</span>
           </h1>
           <p className="mx-auto mt-5 max-w-3xl text-base leading-relaxed text-slate-600 dark:text-slate-300 md:text-lg">
-            Explore verified exhibitions across the globe, compare categories, plan your
+            Explore verified trade shows across the globe, compare categories, plan your
             calendar, and focus on the shows that matter most for Prismconnex users.
           </p>
         </div>

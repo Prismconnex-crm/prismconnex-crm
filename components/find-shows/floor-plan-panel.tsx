@@ -166,7 +166,7 @@ function debugParams() {
 /**
  * The Floor Plan tab, for every event: signed-in visitors see the floor plan; anyone else is asked to sign
  * in with the existing Prismconnex sign-in, which returns to this event's Floor Plan tab. Clicking the tab
- * signed out goes straight to sign-in (see EventTabs); this covers an address that opens the tab directly
+ * signed out shows a sign-in dialog instead (see EventTabs); this covers an address that opens the tab directly
  * and a cancelled sign-in. Nothing about the floor plan is asked for until the session is confirmed, and
  * the rule never depends on the edition's record, so plans found later are covered the same way.
  */
