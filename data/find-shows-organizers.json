@@ -1,0 +1,31 @@
+[
+  {
+    "id": "hyve-group",
+    "name": "Hyve Group Limited",
+    "catalogNames": ["Hyve Group Plc"],
+    "eventDomains": ["bettshow.com", "springfair.com", "breakbulk.com", "shoptalk.com", "scoop-international.com"],
+    "logo": "/images/find-shows/organizers/hyve-group.svg",
+    "office": {
+      "street": "2 Kingdom Street",
+      "city": "London",
+      "postcode": "W2 6JG",
+      "country": "United Kingdom"
+    },
+    "phone": "+44 20 3545 9400",
+    "email": null,
+    "website": "https://hyve.group/",
+    "linkedin": "https://www.linkedin.com/company/hyve-group-limited/",
+    "contactPage": "https://hyve.group/contact-us/",
+    "verifiedAt": "2026-12-18",
+    "sources": {
+      "name": "https://hyve.group/contact-us/",
+      "eventDomains": "https://hyve.group/events/our-event-listings/ and https://hyve.group/events/our-brands/",
+      "logo": "https://sacorpwebprod.blob.core.windows.net/cms/hyvegroup/media/hyve/logos/hyve_logo_solid_red.svg",
+      "office": "https://hyve.group/contact-us/",
+      "phone": "https://hyve.group/privacy-notice/",
+      "website": "https://uk.bettshow.com/",
+      "linkedin": "https://hyve.group/",
+      "contactPage": "https://hyve.group/"
+    }
+  }
+]

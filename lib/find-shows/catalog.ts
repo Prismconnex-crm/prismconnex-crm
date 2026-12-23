@@ -251,7 +251,7 @@ function domainOfWebsite(website: string | null | undefined): string {
 }
 
 /**
- * Domains used by exactly one event in the seed.
+ * Domains used by exactly one show in the seed (its editions in several years count once).
  *
  * A site's description only describes THIS show when the organiser runs just
  * the one from that domain. 6,033 of 11,629 events sit on a shared domain —
@@ -263,14 +263,16 @@ function domainOfWebsite(website: string | null | undefined): string {
  * show nothing.
  */
 const SINGLE_EVENT_DOMAINS: ReadonlySet<string> = (() => {
-  const counts = new Map<string, number>();
+  const shows = new Map<string, Set<string>>();
   for (const record of findShowsSeed as FindShowSeedRecord[]) {
     const domain = domainOfWebsite(record.website);
-    if (domain) counts.set(domain, (counts.get(domain) ?? 0) + 1);
+    if (!domain) continue;
+    const onDomain = shows.get(domain) ?? new Set<string>();
+    shows.set(domain, onDomain.add(`${record.name}|${record.city}`));
   }
   const unique = new Set<string>();
-  counts.forEach((count, domain) => {
-    if (count === 1) unique.add(domain);
+  shows.forEach((onDomain, domain) => {
+    if (onDomain.size === 1) unique.add(domain);
   });
   return unique;
 })();

@@ -3,8 +3,8 @@
  *
  *   /en-US/find-shows/<event>?tab=floor-plan
  *
- * The Floor Plan tab asks for sign-in the same way an exhibitor's details do: a visitor who is not signed in
- * is sent to the existing sign-in page with this address as its return, and lands back on the same event
+ * A visitor who is not signed in is shown a dialog; its Sign In button opens the existing sign-in page with
+ * this address as its return, and they land back on the same event
  * with the Floor Plan tab open. The rule belongs to the tab, never to a floor-plan record, so it covers every
  * edition — plans verified now, found later, or editions added to the catalog afterwards.
  */

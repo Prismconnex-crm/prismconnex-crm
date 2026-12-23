@@ -3,7 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Clock, MapPin, Users, Store, Building2, ExternalLink } from 'lucide-react';
-import { getFindShowDetail, getFindShowRegisterUrl } from '@/lib/find-shows/eventseye';
+import { getFindShowDetail, getFindShowOfficialWebsite, getFindShowRegisterUrl } from '@/lib/find-shows/eventseye';
 import { findShowEventsBySlug } from '@/lib/find-shows/catalog';
 import { resolveEventTiming } from '@/lib/find-shows/event-timing-resolver';
 import type { FindShowDetail, FindShowEvent } from '@/types/find-shows';
@@ -11,10 +11,13 @@ import { getFindShowAvatarUrl } from '@/lib/find-shows/presentation';
 import { EventHeroBackground, EventHeroGradient, EventHeroIntrinsicArtwork } from '@/components/find-shows/event-hero-background';
 import { getFindShowCardCover } from '@/lib/find-shows/card-image-registry';
 import { TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { EventAbout, EventAboutFromWebsite } from '@/components/find-shows/event-about';
 import { EventTabs } from '@/components/find-shows/event-tabs';
 import { EventRegistrationDialog } from '@/components/find-shows/event-registration-dialog';
 import { ExhibitorsDirectoryPanel } from '@/components/find-shows/exhibitors-directory-panel';
 import { FloorPlanPanel } from '@/components/find-shows/floor-plan-panel';
+import { OrganizerDetails } from '@/components/find-shows/organizer-details';
+import { getEventOrganizer } from '@/lib/find-shows/organizers';
 import { HowToReachPanel, NearbyHotelsPanel } from '@/components/find-shows/how-to-reach-panel';
 
 export default async function FindShowDetailRoute({
@@ -32,6 +35,8 @@ export default async function FindShowDetailRoute({
 
   const detail = await getFindShowDetail(event.slug);
   const registerUrl = getFindShowRegisterUrl(detail, event);
+  const officialWebsite = getFindShowOfficialWebsite(detail, event);
+  const organizer = getEventOrganizer(event);
   
   const logoUrl = detail.logoUrl ?? getFindShowAvatarUrl(event.name);
   const cover = getFindShowCardCover(event.slug);
@@ -138,22 +143,19 @@ export default async function FindShowDetailRoute({
                   </TabsTrigger>
                 </TabsList>
                 
-                <TabsContent value="about" className="space-y-6">
-                  {detail.description ? (
-                    <div className="prose prose-slate max-w-none text-base leading-relaxed text-slate-600 dark:prose-invert dark:text-slate-300">
-                      <p>{detail.description}</p>
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl border border-dashed border-slate-300/80 p-8 text-center dark:border-white/[0.12]">
-                      <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                        No description provided for this event.
-                      </p>
-                    </div>
-                  )}
+                <TabsContent value="about">
+                  {/* What the listing says paints first; the official website's details stream in, so a slow site never holds up the page. */}
+                  <Suspense fallback={<EventAbout event={event} description={detail.description} facts={detail} website={officialWebsite} loading={Boolean(officialWebsite)} />}>
+                    <EventAboutFromWebsite event={event} description={detail.description} facts={detail} website={officialWebsite} />
+                  </Suspense>
                 </TabsContent>
                 
                 <TabsContent value="exhibitors">
-                  <ExhibitorsDirectoryPanel slug={event.slug} fallbackCount={detail.exhibitorCount} />
+                  <ExhibitorsDirectoryPanel
+                    slug={event.slug}
+                    fallbackCount={detail.exhibitorCount}
+                    officialWebsite={officialWebsite}
+                  />
                 </TabsContent>
 
                 <TabsContent value="floor-plan">
@@ -224,10 +226,11 @@ export default async function FindShowDetailRoute({
                   </div>
                 )}
                 
-                <div>
-                  <p className="font-bold text-slate-900 dark:text-white">Organizer</p>
-                  <p className="mt-1 font-medium">{event.organizer}</p>
-                </div>
+                {organizer && (
+                  <div className="border-t border-slate-200/60 pt-6 dark:border-white/[0.08]">
+                    <OrganizerDetails organizer={organizer} />
+                  </div>
+                )}
               </div>
 
               {/* Action Button Area */}

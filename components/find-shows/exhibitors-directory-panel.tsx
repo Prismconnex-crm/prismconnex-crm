@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, Globe, Info, Loader2, Lock, MapPin, RotateCw, Search, Store, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Globe, Info, Loader2, Lock, MapPin, Search, X } from 'lucide-react';
 import { ExhibitorDetailDialog, ExhibitorLogo } from './exhibitor-detail-dialog';
 import { OfficialPageDialog, type OfficialPageTarget } from './official-page-view';
 import { signInHrefReturningTo } from '@/lib/auth/return-to';
 import { crmExhibitorDetailsPath } from '@/lib/exhibitors/crm-return';
 import { exhibitorsContextUrl, readExhibitorsContext, withoutExhibitor } from '@/lib/find-shows/exhibitor-return';
-import { EMPTY_EXHIBITORS_MESSAGE, exhibitorsPanelView, type ExhibitorsLoadState } from '@/lib/find-shows/exhibitors-panel-view';
+import { EXHIBITORS_UNAVAILABLE, exhibitorsPanelView, type ExhibitorsLoadState } from '@/lib/find-shows/exhibitors-panel-view';
 import {
   ALPHABET,
   filterCards,
@@ -28,14 +28,9 @@ const cardClass =
 /** The count block the tab always opens with; no number at all until one is known. */
 function Summary({ count }: { count: number | null }) {
   return (
-    <div className="flex items-center gap-4">
-      <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
-        <Store className="size-7" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-slate-900 dark:text-white">Exhibiting Companies</p>
-        {count ? <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{count.toLocaleString()}</p> : null}
-      </div>
+    <div>
+      <p className="text-sm font-semibold text-slate-900 dark:text-white">Exhibiting Companies</p>
+      {count ? <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{count.toLocaleString()}</p> : null}
     </div>
   );
 }
@@ -48,6 +43,28 @@ function Notice({ children, action }: { children: React.ReactNode; action?: Reac
         <span>{children}</span>
       </p>
       {action ? <div className="flex justify-center">{action}</div> : null}
+    </div>
+  );
+}
+
+/** Shown whenever there is no exhibitor list to show. Without a known official website there is no button. */
+function ExhibitorsUnavailable({ officialWebsite }: { officialWebsite: string | null }) {
+  return (
+    <div className="rounded-2xl border border-slate-200/70 bg-white px-5 py-8 text-center dark:border-white/[0.08] dark:bg-[#0b1120] sm:px-8">
+      <h3 className="text-base font-bold text-slate-900 dark:text-white">{EXHIBITORS_UNAVAILABLE.title}</h3>
+      <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500 dark:text-slate-400">{EXHIBITORS_UNAVAILABLE.description}</p>
+      {officialWebsite ? (
+        <a
+          href={officialWebsite}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0b1120]"
+        >
+          {EXHIBITORS_UNAVAILABLE.action}
+          <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -315,8 +332,6 @@ type ApiAnswer = ExhibitorDirectory & { pending?: boolean };
 const POLL_MS = 4_000;
 const MAX_WAIT_MS = 4 * 60_000;
 
-const FAILED_MESSAGE = 'We couldn’t finish checking the official exhibitor directory. Please try again.';
-
 /**
  * The Exhibitors tab: the edition's official exhibitor directory as cards —
  * logo, name, booth, short description — with search and A–Z browsing, each
@@ -325,11 +340,20 @@ const FAILED_MESSAGE = 'We couldn’t finish checking the official exhibitor dir
  * the server answers from its per-edition store, or searches the official
  * sites now. A search that outlasts one request answers `pending`; the tab
  * keeps showing "Finding official exhibitors…" and asks again until it ends.
+ * With no list to show, the visitor is pointed to the event's official website; an unfinished check is
+ * searched again by the server on a later visit.
  */
-export function ExhibitorsDirectoryPanel({ slug, fallbackCount }: { slug: string; fallbackCount: number | null }) {
+export function ExhibitorsDirectoryPanel({
+  slug,
+  fallbackCount,
+  officialWebsite,
+}: {
+  slug: string;
+  fallbackCount: number | null;
+  officialWebsite: string | null;
+}) {
   const [state, setState] = useState<ExhibitorsLoadState>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  // An official page (directory, sign-in) shown inside Prismconnex: no link here opens a tab or leaves the app.
+  // An official page (directory, sign-in) shown inside Prismconnex. Only the fallback's website button opens a tab.
   const [official, setOfficial] = useState<OfficialPageTarget | null>(null);
 
   useEffect(() => {
@@ -338,9 +362,8 @@ export function ExhibitorsDirectoryPanel({ slug, fallbackCount }: { slug: string
     let timer: ReturnType<typeof setTimeout> | undefined;
     setState({ status: 'loading' });
 
-    const ask = (retry: boolean) => {
-      const url = `/api/find-shows/exhibitors?slug=${encodeURIComponent(slug)}${retry ? '&retry=1' : ''}`;
-      fetch(url, { signal: controller.signal })
+    const ask = () => {
+      fetch(`/api/find-shows/exhibitors?slug=${encodeURIComponent(slug)}`, { signal: controller.signal })
         .then((response) => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return response.json() as Promise<ApiAnswer>;
@@ -348,7 +371,7 @@ export function ExhibitorsDirectoryPanel({ slug, fallbackCount }: { slug: string
         .then((answer) => {
           if (answer.pending) {
             if (Date.now() - started > MAX_WAIT_MS) setState({ status: 'error' });
-            else timer = setTimeout(() => ask(false), POLL_MS);
+            else timer = setTimeout(ask, POLL_MS);
             return;
           }
           setState({ status: 'ready', directory: answer });
@@ -357,20 +380,12 @@ export function ExhibitorsDirectoryPanel({ slug, fallbackCount }: { slug: string
           if (error.name !== 'AbortError') setState({ status: 'error' });
         });
     };
-    // "Try again" asks the server to search again after an unfinished check.
-    ask(attempt > 0);
+    ask();
     return () => {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [slug, attempt]);
-
-  const retry = (
-    <button type="button" onClick={() => setAttempt((current) => current + 1)} className={linkClass}>
-      <RotateCw className="size-3.5" />
-      Try again
-    </button>
-  );
+  }, [slug]);
 
   const directory = state.status === 'ready' ? state.directory : null;
   const view = exhibitorsPanelView(state, fallbackCount);
@@ -380,7 +395,7 @@ export function ExhibitorsDirectoryPanel({ slug, fallbackCount }: { slug: string
       <Summary count={view.count} />
       <div className="border-t border-slate-200/60 pt-5 dark:border-white/[0.08]">
         {view.body === 'loading' ? <SkeletonGrid /> : null}
-        {view.body === 'failed' ? <Notice action={retry}>{FAILED_MESSAGE}</Notice> : null}
+        {view.body === 'failed' || view.body === 'empty' ? <ExhibitorsUnavailable officialWebsite={officialWebsite} /> : null}
         {view.body === 'list' && directory ? <DirectoryView slug={slug} directory={directory} onOfficial={setOfficial} /> : null}
         {view.body === 'login' && directory?.source ? (
           <Notice
@@ -392,20 +407,6 @@ export function ExhibitorsDirectoryPanel({ slug, fallbackCount }: { slug: string
             }
           >
             The official exhibitor directory for {directory.source.editionLabel} is only available to signed-in users on {directory.source.platformLabel}.
-          </Notice>
-        ) : null}
-        {view.body === 'empty' ? (
-          <Notice
-            action={
-              directory?.source ? (
-                <button type="button" onClick={() => setOfficial({ kind: 'directory' })} className={linkClass}>
-                  <Globe className="size-3.5" />
-                  Official directory
-                </button>
-              ) : undefined
-            }
-          >
-            {EMPTY_EXHIBITORS_MESSAGE}
           </Notice>
         ) : null}
         {view.body === 'link' && directory?.source ? (
