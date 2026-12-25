@@ -386,8 +386,10 @@ describe("company contacts", () => {
     // One of the first 36 events of the same scope.
     expect(alwaysShowCompanyIcon("fakuma-friedrichshafen-2026-10-12")).toBe(true);
     expect(alwaysShowCompanyIcon("bett-show-london-2027-01-20")).toBe(false);
-    // The Chicago 2027 Greenbuild listing is not the authorised New York 2026 edition.
-    expect(alwaysShowCompanyIcon("greenbuild-expo-chicago-il-2027-10-19")).toBe(false);
+    // Greenbuild Chicago 2027 was requested by name with the 25-event batch (2026-12-25); an edition nobody listed stays off.
+    expect(alwaysShowCompanyIcon("greenbuild-expo-chicago-il-2027-10-19")).toBe(true);
+    expect(alwaysShowContactIcons(null, "Any Builder Inc.", "x6", "greenbuild-expo-chicago-il-2027-10-19")).toBe(true);
+    expect(alwaysShowCompanyIcon("greenbuild-expo-unlisted-edition-2028-10-19")).toBe(false);
     expect(alwaysShowCompanyIcon(null)).toBe(false);
   });
 

@@ -1589,11 +1589,40 @@ const BATCH_141_EVENTS = [
   "carbon-capture-canada-edmonton-ab-2026-09-15",
 ];
 
+/** The 25 trade-show events (2027 editions) completed on 2026-12-25: same icon rules as the earlier batches. */
+const BATCH_25_EVENTS = [
+  "advanced-textiles-expo-baltimore-md-2027-10-26",
+  "afbouw-vakdagen-gorinchem-2027-11-10",
+  "age-australasian-gaming-expo-sydney-2027-08-10",
+  "aqua-suisse-zurich-2027-12-01",
+  "aqua-therm-tashkent-tashkent-2027-10-05",
+  "aquatherm-tashkent-exhibition-tashkent-2027-10-05",
+  "artibat-rennes-2027-10-20",
+  "build-show-live-houston-tx-2027-10-21",
+  "cmts-canadian-manufacturing-technology-show-toronto-on-2027-09-27",
+  "fi-asia-thailand-bangkok-2027-09-01",
+  "franchising-and-business-opportunities-expo-melbourne-melbourne-2027-08-07",
+  "greenbuild-expo-chicago-il-2027-10-19",
+  "incoda-gorinchem-2027-10-04",
+  "incoda-interieur-collectie-dagen-gorinchem-2027-10-04",
+  "interlift-nuremberg-2027-10-12",
+  "m-r-rotterdam-rotterdam-2027-10-06",
+  "md-and-m-midwest-minneapolis-mn-2027-10-27",
+  "metalurgia-joinville-sc-2027-09-21",
+  "pack-expo-las-vegas-las-vegas-nv-2027-09-27",
+  "plastex-uzbekistan-tashkent-2027-09-21",
+  "pumps-and-valves-zurich-zurich-2027-12-01",
+  "solids-dortmund-dortmund-2027-12-01",
+  "solids-rotterdam-rotterdam-2027-10-06",
+  "start-your-own-business-expo-melbourne-melbourne-2027-08-07",
+  "tubotech-sao-paulo-2027-10-27",
+];
+
 /** Events whose paper-plane is the mailto: action for every contact with an email. */
-const PAPER_PLANE_MAILTO_EVENTS = new Set([...BATCH_60_EVENTS, ...BATCH_100_EVENTS, ...BATCH_309_EVENTS, ...BATCH_401_EVENTS, ...BATCH_500_EVENTS, ...BATCH_636_EVENTS, ...BATCH_141_EVENTS]);
+const PAPER_PLANE_MAILTO_EVENTS = new Set([...BATCH_60_EVENTS, ...BATCH_100_EVENTS, ...BATCH_309_EVENTS, ...BATCH_401_EVENTS, ...BATCH_500_EVENTS, ...BATCH_636_EVENTS, ...BATCH_141_EVENTS, ...BATCH_25_EVENTS]);
 
 /** Events whose Company LinkedIn column keeps its logo (inert) on rows without a company page. */
-const ALWAYS_SHOW_COMPANY_ICON_EVENTS = new Set([...BATCH_100_EVENTS, ...BATCH_309_EVENTS, ...BATCH_401_EVENTS, ...BATCH_500_EVENTS, ...BATCH_636_EVENTS, ...BATCH_141_EVENTS]);
+const ALWAYS_SHOW_COMPANY_ICON_EVENTS = new Set([...BATCH_100_EVENTS, ...BATCH_309_EVENTS, ...BATCH_401_EVENTS, ...BATCH_500_EVENTS, ...BATCH_636_EVENTS, ...BATCH_141_EVENTS, ...BATCH_25_EVENTS]);
 
 export function alwaysShowCompanyIcon(eventSlug?: string | null): boolean {
   return !!eventSlug && ALWAYS_SHOW_COMPANY_ICON_EVENTS.has(eventSlug);
@@ -1607,6 +1636,7 @@ const ALWAYS_SHOW_CONTACT_ICONS_EVENTS = new Set([
   ...BATCH_500_EVENTS,
   ...BATCH_636_EVENTS,
   ...BATCH_141_EVENTS,
+  ...BATCH_25_EVENTS,
   "100-technobuild-yekaterinburg-2026-09-29",
   "aaos-annual-meeting-las-vegas-nv-2027-03-03",
   // Batch-50 contact discovery (2026-12-14): the 20 events whose People tabs
